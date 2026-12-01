@@ -43,9 +43,11 @@ test('every synced source has fetchOpen and configured; manual has neither', () 
 test('the derived lists are what the hand-kept lists used to say', () => {
   // Outlook (2026-09-06) joined by one registry entry each: a task source
   // and a calendar source. Nothing else in the file names them.
-  assert.deepEqual(T.SYNCED_SOURCES, ['todoist', 'clickup', 'email', 'outlook']);
-  assert.deepEqual(T.TASK_SOURCES, ['manual', 'todoist', 'clickup', 'email', 'outlook']);
-  assert.deepEqual(T.FETCHED_SOURCES, ['todoist', 'clickup', 'email', 'outlook', 'calendar', 'outlook-calendar']);
+  // Ross's build (2026-12-01): Todoist and ClickUp removed.
+  assert.deepEqual(T.SYNCED_SOURCES, ['email', 'outlook']);
+  assert.deepEqual(T.TASK_SOURCES, ['manual', 'email', 'outlook']);
+  assert.deepEqual(T.FETCHED_SOURCES, ['email', 'outlook', 'calendar', 'outlook-calendar']);
+  for (const gone of ['todoist', 'clickup']) assert.equal(T.CONNECTORS[gone], undefined, `${gone} is not a connector`);
   assert.deepEqual(Object.keys(T.SOURCES), Object.keys(T.CONNECTORS), 'SOURCES is the registry\'s presentation view');
   for (const id of Object.keys(T.CONNECTORS)) {
     const c = T.CONNECTORS[id];
@@ -70,12 +72,12 @@ test('sourceConfigured is the registry\'s configured, calendar included', () => 
   assert.equal(T.sourceConfigured({ icsUrl: '   ' }, 'calendar'), false);
   assert.equal(T.CONNECTORS.calendar.kind, 'calendar');
   assert.ok(!T.SYNCED_SOURCES.includes('calendar'), 'the calendar is fetched but never a task source');
-  assert.equal(T.sourceConfigured(undefined, 'todoist'), false, 'a missing settings object never throws');
+  assert.equal(T.sourceConfigured(undefined, 'email'), false, 'a missing settings object never throws');
 });
 
 test('email is desktop-only by declaration, the others run everywhere', () => {
   assert.deepEqual(T.CONNECTORS.email.platforms, ['desktop']);
-  for (const id of ['manual', 'todoist', 'clickup', 'outlook', 'calendar', 'outlook-calendar']) {
+  for (const id of ['manual', 'outlook', 'calendar', 'outlook-calendar']) {
     assert.deepEqual(T.CONNECTORS[id].platforms, ['desktop', 'mobile'], id);
   }
 });

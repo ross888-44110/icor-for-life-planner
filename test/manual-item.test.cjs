@@ -18,7 +18,7 @@ test('manual is a source, and it is not a synced source', () => {
   assert.ok(T.SOURCES.manual.svg, 'manual needs its own mark, or cards borrow Todoist\'s');
   assert.equal(T.SOURCES.manual.folder, 'Manual');
   assert.equal(T.isSyncedSource('manual'), false);
-  assert.deepEqual(T.SYNCED_SOURCES, ['todoist', 'clickup', 'email', 'outlook']);
+  assert.deepEqual(T.SYNCED_SOURCES, ['email', 'outlook']);
   assert.ok(T.TASK_SOURCES.includes('manual'));
 });
 
@@ -42,20 +42,20 @@ test('a manual id can never collide with a synced id', () => {
 
 test('a sync run cannot touch a manual item, even on an id collision', () => {
   // The nastiest shape: a manual item whose external_id is byte-identical to a
-  // Todoist task that just vanished from the open set.
+  // synced task that just vanished from the open set.
   const shared = '2995104339';
   const items = [
-    { source: 'todoist', id: shared, status: 'open' },
+    { source: 'outlook', id: shared, status: 'open' },
     { source: 'manual', id: shared, status: 'open' },
     { source: 'manual', id: T.manualExternalId(), status: 'open' },
-    { source: 'todoist', id: 'still-open', status: 'open' },
-    { source: 'clickup', id: 'other-source', status: 'open' },
+    { source: 'outlook', id: 'still-open', status: 'open' },
+    { source: 'email', id: 'other-source', status: 'open' },
   ];
-  const stale = T.reconcileStaleIds('todoist', items, new Set(['still-open']));
+  const stale = T.reconcileStaleIds('outlook', items, new Set(['still-open']));
   assert.equal(stale.length, 1, 'exactly one item is genuinely done');
-  assert.equal(stale[0].source, 'todoist');
+  assert.equal(stale[0].source, 'outlook');
   assert.ok(!stale.some((i) => i.source === 'manual'), 'a manual item must never be reconciled');
-  assert.ok(!stale.some((i) => i.source === 'clickup'), 'a source only reconciles its own items');
+  assert.ok(!stale.some((i) => i.source === 'email'), 'a source only reconciles its own items');
 });
 
 test('manual is never itself a reconcile target', () => {
@@ -73,8 +73,9 @@ test('an already-done item is not reconciled twice', () => {
 test('two-way sync has nowhere to push a manual item', () => {
   assert.equal(T.canPushToSource('manual'), false);
   assert.equal(T.canCompleteOnSource('manual'), false);
-  assert.equal(T.canPushToSource('todoist'), true);
-  assert.equal(T.canPushToSource('clickup'), true);
+  // Ross's build: no connector takes field writes since Todoist and ClickUp went.
+  assert.equal(T.canPushToSource('outlook'), false);
+  assert.equal(T.canPushToSource('todoist'), false, 'Todoist was removed');
   assert.equal(T.canPushToSource('email'), false, 'email takes the star flag, not field writes');
   for (const s of T.SYNCED_SOURCES) assert.equal(T.canCompleteOnSource(s), true, s);
 });

@@ -14,6 +14,9 @@
  * stops items being fetched at all. Plus a healthy fetch of zero items, which
  * would retire an entire source in one pass.
  *
+ * Ross's build (2026-12-01): Todoist and ClickUp were removed, so their
+ * cap tests went with them; the Outlook, IMAP and gate tests stand.
+ *
  * The fix is `complete: false` on the result, not `degraded`: a degraded
  * source skips the upsert entirely and would freeze the board for good once
  * an account passed the ceiling. So every gate below asserts BOTH halves -
@@ -36,45 +39,17 @@ const json = (body) => ({ status: 200, json: body, text: JSON.stringify(body), h
 /* ---- the result contract ------------------------------------------------ */
 
 test('okResult carries completeness, and a clean result still carries no extra keys', () => {
-  const clean = T.okResult('todoist', []);
+  const clean = T.okResult('outlook', []);
   assert.equal(clean.ok, true);
   assert.equal('complete' in clean, false, 'a complete result says nothing; absence is the default');
   assert.equal('warning' in clean, false);
-  const short = T.okResult('todoist', [{ id: '1' }], 'more behind the cap', false);
+  const short = T.okResult('outlook', [{ id: '1' }], 'more behind the cap', false);
   assert.equal(short.ok, true, 'incomplete is not a failure: the items are real');
   assert.equal(short.complete, false);
   assert.equal(short.warning, 'more behind the cap');
-  assert.equal('complete' in T.okResult('todoist', [], 'w', true), false);
+  assert.equal('complete' in T.okResult('outlook', [], 'w', true), false);
   assert.match(T.truncatedWarning(4000), /nothing was marked done/);
   assert.match(T.truncatedWarning(1), /after 1 item with/, 'one item is singular');
-});
-
-/* ---- 1. Todoist: the cursor cap ---------------------------------------- */
-
-test('a truncated Todoist walk is healthy, incomplete, and marks nothing done', async () => {
-  let pages = 0;
-  // Todoist never runs out of pages: the cap is what stops the walk.
-  const requestUrl = async () => {
-    pages += 1;
-    return json({ results: [{ id: `t${pages}`, content: `Task ${pages}` }], next_cursor: `c${pages}` });
-  };
-  const r = await T.todoistFetchOpen({ todoistToken: 'tok' }, { requestUrl });
-  assert.equal(pages, 20, 'the cap is still 20 pages; this gate is about what the cap REPORTS');
-  assert.equal(r.ok, true);
-  assert.equal(r.complete, false, 'a cursor still in hand means Todoist has more open tasks');
-  assert.match(r.warning, /nothing was marked done/);
-  assert.equal(r.items.length, 20, 'the board still gets every task that was read');
-
-  // and a walk that ends because Todoist said so is complete
-  let n = 0;
-  const finite = async () => {
-    n += 1;
-    return json({ results: [{ id: `t${n}`, content: 'x' }], next_cursor: n < 3 ? `c${n}` : null });
-  };
-  const full = await T.todoistFetchOpen({ todoistToken: 'tok' }, { requestUrl: finite });
-  assert.equal('complete' in full, false);
-  assert.equal('warning' in full, false);
-  assert.equal(full.items.length, 3);
 });
 
 /* ---- 2. Outlook: the page cap and the refused paging link ---------------- */
@@ -155,48 +130,13 @@ test('a flagged set larger than the cap is incomplete: the OLDEST stars were nev
   assert.equal(report.flagged, 51, 'SEARCH found 51; FETCH asked for 50');
 });
 
-/* ---- 4. ClickUp: the page cap and the filter that narrows --------------- */
+/* ---- 4. The scope a fetch answered (kept for any source that narrows) --- */
 
-test('a truncated ClickUp walk is healthy, incomplete, and marks nothing done', async () => {
-  let calls = 0;
-  const requestUrl = async (req) => {
-    calls += 1;
-    if (/\/user$/.test(req.url)) return json({ user: { id: 42 } });
-    if (/\/team$/.test(req.url)) return json({ teams: [{ id: '900' }] });
-    // last_page never arrives: the cap is what stops the walk.
-    return json({ tasks: [{ id: `c${calls}`, name: 'Task', status: { type: 'open' } }] });
-  };
-  const r = await T.clickupFetchOpen({ clickupToken: 'pk_1' }, { requestUrl });
-  assert.equal(r.ok, true);
-  assert.equal(r.complete, false, 'the page counter ran out; ClickUp never said last_page');
-  assert.match(r.warning, /nothing was marked done/);
-  assert.equal(r.items.length, 20, 'the board still gets every task that was read');
-  assert.equal(r.scope, 'sub=0|team=*|me=42', 'the query that produced this answer travels with it');
-
-  // a walk ClickUp itself ended is complete
-  let n = 0;
-  const finite = async (req) => {
-    if (/\/user$/.test(req.url)) return json({ user: { id: 42 } });
-    if (/\/team$/.test(req.url)) return json({ teams: [{ id: '900' }] });
-    n += 1;
-    return json({ tasks: [{ id: `c${n}`, name: 'Task', status: { type: 'open' } }], last_page: true });
-  };
-  const full = await T.clickupFetchOpen({ clickupToken: 'pk_1' }, { requestUrl: finite });
-  assert.equal('complete' in full, false);
-  assert.equal(full.items.length, 1);
-});
-
-test('clickupScopeKey names everything that can shrink the open set without a completion', () => {
-  assert.equal(T.clickupScopeKey({}, 42), 'sub=0|team=*|me=42');
-  assert.notEqual(T.clickupScopeKey({ clickupIncludeSubtasks: true }, 42), T.clickupScopeKey({}, 42));
-  assert.notEqual(T.clickupScopeKey({ clickupTeamId: '900' }, 42), T.clickupScopeKey({}, 42));
-  assert.notEqual(T.clickupScopeKey({}, 7), T.clickupScopeKey({}, 42), 'another token is another account');
-  assert.equal(T.clickupScopeKey({ clickupTeamId: '  900  ' }, 42), T.clickupScopeKey({ clickupTeamId: '900' }, 42));
-});
-
-test('THE SUBTASK CASE: turning ClickUp subtasks off must not record 18 subtasks as achievements', () => {
-  const on = T.clickupScopeKey({ clickupIncludeSubtasks: true }, 42);
-  const off = T.clickupScopeKey({ clickupIncludeSubtasks: false }, 42);
+test('THE SUBTASK CASE: a narrower question must not record 18 subtasks as achievements', () => {
+  // Ross's build (2026-12-01): ClickUp, the one source that set a scope, was
+  // removed; the scope keys below stand in for its old filter.
+  const on = 'sub=1|team=*|me=42';
+  const off = 'sub=0|team=*|me=42';
   // A shadow last confirmed while subtasks were fetched cannot be read by a
   // sync that no longer asks for them.
   assert.equal(T.scopeAgrees({ scope: on }, off), false);
@@ -205,15 +145,15 @@ test('THE SUBTASK CASE: turning ClickUp subtasks off must not record 18 subtasks
   assert.equal(T.scopeAgrees(null, off), true, 'never seen under a recorded scope: the upgrade window');
   assert.equal(T.scopeAgrees(undefined, off), true);
 
-  const item = (o) => Object.assign({ source: 'clickup', status: 'open', reopenPending: false }, o);
+  const item = (o) => Object.assign({ source: 'outlook', status: 'open', reopenPending: false }, o);
   const items = [item({ id: 'parent' }), item({ id: 'sub-1' }), item({ id: 'sub-2' })];
-  const shadows = { 'clickup:sub-1': { scope: on }, 'clickup:sub-2': { scope: on }, 'clickup:parent': { scope: off } };
+  const shadows = { 'outlook:sub-1': { scope: on }, 'outlook:sub-2': { scope: on }, 'outlook:parent': { scope: off } };
   const openIds = new Set(['parent']);
-  const stale = T.reconcileStaleIds('clickup', items, openIds, (it) => T.scopeAgrees(shadows[`clickup:${it.id}`], off));
+  const stale = T.reconcileStaleIds('outlook', items, openIds, (it) => T.scopeAgrees(shadows[`outlook:${it.id}`], off));
   assert.deepEqual(stale.map((i) => i.id), [], 'the subtasks are out of scope, not finished');
   // without the predicate the old behaviour is still visible, which is what
   // makes the predicate the guard rather than a coincidence
-  assert.deepEqual(T.reconcileStaleIds('clickup', items, openIds).map((i) => i.id), ['sub-1', 'sub-2']);
+  assert.deepEqual(T.reconcileStaleIds('outlook', items, openIds).map((i) => i.id), ['sub-1', 'sub-2']);
 });
 
 /* ---- 5. The sync engine: the gate itself -------------------------------- */
@@ -239,9 +179,9 @@ test('THE GATE: a healthy fetch of zero items reconciles nothing', () => {
   const src = code();
   const sync = src.slice(src.indexOf('async upsertSource('), src.indexOf('async readBody('));
   assert.ok(/items\.length > 0/.test(sync), 'an empty open set is never evidence of completion');
-  const item = (id) => ({ source: 'todoist', id, status: 'open', reopenPending: false });
+  const item = (id) => ({ source: 'outlook', id, status: 'open', reopenPending: false });
   const all = [item('a'), item('b')];
-  assert.equal(T.reconcileStaleIds('todoist', all, new Set()).length, 2, 'unguarded, an empty set retires everything');
+  assert.equal(T.reconcileStaleIds('outlook', all, new Set()).length, 2, 'unguarded, an empty set retires everything');
 });
 
 test('the sync loop carries completeness and the warning into syncStatus', () => {

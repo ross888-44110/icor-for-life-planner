@@ -32,17 +32,16 @@ const fm = (o) => Object.assign({
   type: 'planner-item', source: 'todoist', external_id: '1', title: 'x', status: 'open',
 }, o);
 
-test('a Todoist subtask keeps its parent id through frontmatter', () => {
+test('a subtask keeps its parent id through frontmatter', () => {
   assert.equal(T.itemFromFrontmatter(fm({ parent_id: '42' }), 'p.md', 'p').parentId, '42');
   assert.equal(T.itemFromFrontmatter(fm({ parent_id: 42 }), 'p.md', 'p').parentId, '42', 'a number reads as the same id');
   assert.equal(T.itemFromFrontmatter(fm({ parent_id: null }), 'p.md', 'p').parentId, null);
   assert.equal(T.itemFromFrontmatter(fm({}), 'p.md', 'p').parentId, null, 'a note from before the field existed');
   assert.equal(T.itemFromFrontmatter(fm({ parent_id: '' }), 'p.md', 'p').parentId, null);
-  // The fetch mappers carry it from the source's own field name.
+  // Ross's build (2026-12-01): the Todoist and ClickUp mappers that read a
+  // parent are gone; the note side stays for any source that sets one.
   const main = fs.readFileSync(T.__mainPath, 'utf8');
-  assert.ok(/parentId: t\.parent_id \? String\(t\.parent_id\) : null/.test(main), 'the Todoist mapper reads parent_id');
-  assert.ok(/parentId: t\.parent \? String\(t\.parent\) : null/.test(main), 'the ClickUp mapper reads parent');
-  // and both writers put it in the note
+  // both writers put it in the note
   assert.ok(/`parent_id: \$\{t\.parentId \? JSON\.stringify\(String\(t\.parentId\)\) : null\}`/.test(main), 'createItemFile writes parent_id');
   assert.ok(/fm\.parent_id = wantParent;/.test(main), 'updateItemFile writes parent_id');
   assert.ok(/prior\.parentId !== wantParent \|\|/.test(main), 'a changed parent is a changed note');
@@ -172,25 +171,6 @@ test('a task the source reopened comes back unchecked and pushes nothing', () =>
   // the frontmatter rule says the same thing on the note
   const main = fs.readFileSync(T.__mainPath, 'utf8');
   assert.ok(/if \(fm\.status === 'done'\) \{ fm\.status = 'open'; delete fm\.done_at; fm\.done_local = false; \}/.test(main), 'a reopen at the source is a reopen here');
-});
-
-test('ClickUp subtasks are requested only when the setting is on', () => {
-  assert.equal(typeof T.clickupQuery, 'function');
-  assert.equal(T.DEFAULT_SETTINGS.clickupIncludeSubtasks, false, 'off by default: an existing board must not flood');
-  const off = T.clickupQuery({}, 'u1', 0);
-  assert.ok(off.includes('subtasks=false'), off);
-  assert.ok(off.includes('include_closed=false'));
-  assert.ok(off.includes('assignees%5B%5D=u1'), 'the assignee filter stays');
-  assert.ok(off.includes('page=0'));
-  const on = T.clickupQuery({ clickupIncludeSubtasks: true }, 'u1', 3);
-  assert.ok(on.includes('subtasks=true'), on);
-  assert.ok(on.includes('page=3'));
-  assert.ok(T.clickupQuery({ clickupIncludeSubtasks: 'true' }, 'u1', 0).includes('subtasks=false'), 'a string is not the switch');
-  // the fetch goes through the helper and no literal remains beside it
-  const main = fs.readFileSync(T.__mainPath, 'utf8');
-  const fetch = main.slice(main.indexOf('async function clickupFetchOpen('), main.indexOf('/* ====', main.indexOf('async function clickupFetchOpen(')));
-  assert.ok(/\$\{clickupQuery\(settings, myId, page\)\}/.test(fetch), 'the fetch builds its query through clickupQuery');
-  assert.ok(!/subtasks: 'false'/.test(fetch), 'no hand-built subtasks parameter beside the helper');
 });
 
 test('a recurring item renders the repeat chip', () => {

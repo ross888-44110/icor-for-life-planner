@@ -1,6 +1,6 @@
 # Security Policy
 
-ICOR for Life - Planner is an Obsidian plugin that syncs Todoist, ClickUp, starred email,
+ICOR for Life - Planner is an Obsidian plugin that syncs starred email,
 Outlook and calendar feeds into your vault. It holds credentials for those services and it can
 write back to them. That makes it the most sensitive plugin in the ICOR for Life
 suite after ICOR for Life - Chat, and we would rather hear about a problem early than read
@@ -27,7 +27,7 @@ A useful report contains:
 - What an attacker can do, and what they need in order to do it.
 - Steps to reproduce, ideally against a throwaway vault.
 - **Never send us a real API token, iCal URL, Microsoft token, or password.** Describe the
-  credential ("the ClickUp token in `data.json`"), do not paste its value. If a
+  credential ("the IMAP password in `data.json`"), do not paste its value. If a
   credential of yours was exposed, rotate it at the provider first, then report.
 
 ## What to expect
@@ -62,8 +62,6 @@ The figures below describe the shipped `main.js` on `main` (the 0.9.0 line).
 
 **Credentials it stores.** The plugin holds these user-supplied secrets:
 
-- a Todoist API token
-- a ClickUp API token
 - the IMAP password for the starred-email sync (the host and the username
   are stored beside it and are not secrets)
 - one or more calendar feed URLs (`calendars[].url`); each is a bearer
@@ -104,8 +102,7 @@ log, a notice or an error sentence, in any backend.
 `data.json` is git-ignored in this repository and is never transmitted anywhere by
 the plugin other than to the services the credential belongs to.
 
-**Where it connects.** `api.todoist.com`, `api.clickup.com`,
-`login.microsoftonline.com` (the Microsoft sign-in and token refresh with
+**Where it connects.** `login.microsoftonline.com` (the Microsoft sign-in and token refresh with
 the member's own client id, PKCE, no client secret; the redirect is the
 `obsidian://icor-for-life-planner/auth` protocol handler, the device code
 flow the fallback, and there is no loopback listener), `graph.microsoft.com`
@@ -116,7 +113,7 @@ any login; a self-signed certificate is accepted only for a host on this
 machine, enforced in the transport code). There is no telemetry, no
 analytics, and no myICOR-operated endpoint in this plugin.
 
-**What it writes.** The plugin can write back to Todoist, ClickUp, the
+**What it writes.** The plugin can write back to the
 mailbox (the star flag only) and Outlook (a message's flag status only,
 and only after a sign-in granted `Mail.ReadWrite`, which is requested the
 moment the toggle is switched on and never before). Write-back is off by
@@ -190,7 +187,7 @@ These are not vulnerabilities and we will close them as such:
 - Interactions with third-party plugins, or breakage caused by another plugin
   changing shared state. Please report those as normal issues so we can look at
   compatibility, but they are not handled as security reports.
-- Vulnerabilities in Todoist, ClickUp, Microsoft, or Google. Report those to the vendor.
+- Vulnerabilities in Microsoft or Google. Report those to the vendor.
 - Missing hardening that has no demonstrated impact: absent security headers on a
   non-existent server, "the token is not encrypted at rest", dependency versions
   with no reachable exploit path, or the output of an automated scanner with no

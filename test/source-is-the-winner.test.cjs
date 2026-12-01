@@ -39,17 +39,17 @@ const ROOT = '02 Planner';
 // A real frontmatter block, because readBody strips one and an empty pair of
 // fences is not a block Obsidian ever writes.
 const HEAD = '---\ntype: planner-item\n---\n';
-const FOLDER = `${ROOT}/ClickUp`;
+const FOLDER = `${ROOT}/Outlook`;
 
 // A planner note, backed by a mutable frontmatter object the fake
 // processFrontMatter edits in place - the same thing Obsidian does.
 function note(id, fm) {
   const f = new TFile();
-  f.path = `${FOLDER}/Task (clickup-${id}).md`;
-  f.basename = `Task (clickup-${id})`;
+  f.path = `${FOLDER}/Task (outlook-${id}).md`;
+  f.basename = `Task (outlook-${id})`;
   f.extension = 'md';
   f.fm = Object.assign({
-    type: 'planner-item', source: 'clickup', external_id: id, title: `Task ${id}`,
+    type: 'planner-item', source: 'outlook', external_id: id, title: `Task ${id}`,
     status: 'open', due: null, priority: 5, url: null, tags: [], source_status: 'uploaded',
     list_id: '900601028885', planned_day: null, planned_half: null, planned_order: 0,
     weekly_goal: false, done_local: false, linked_note: null,
@@ -87,12 +87,13 @@ function vault(files) {
   return { app, root, events, byPath };
 }
 
-// The plugin, with a connector that records instead of calling ClickUp.
+// The plugin, with a connector that records instead of calling the source
+// (ClickUp until Ross's build removed it on 2026-12-01; Outlook now).
 function plugin(settings, files) {
   const v = vault(files);
   const p = Object.create(PluginClass.prototype);
   p.settings = Object.assign({
-    plannerFolder: ROOT, clickupToken: 'tok', clickupTeamId: '2608459',
+    plannerFolder: ROOT, outlookClientId: 'client', outlookRefreshToken: 'tok',
     completeOnSource: true, pushEdits: true, _shadow: {},
   }, settings);
   p.secrets = null;
@@ -113,7 +114,7 @@ function plugin(settings, files) {
 
 // Swap the one method that speaks HTTP for a recorder, for the duration.
 function recordConnector(fn) {
-  const c = T.CONNECTORS.clickup;
+  const c = T.CONNECTORS.outlook;
   const realClosed = c.setClosed;
   const realPush = c.pushFields;
   const writes = [];
@@ -142,14 +143,14 @@ test('THE BUG (a): a task closed at the source produces ZERO source writes acros
   const survives = note('869f2zpjg');        // still open, so the fetch is evidence
   const { p, v } = plugin({
     _shadow: {
-      'clickup:869f0abuc': { due: null, priority: 5, description: '', done: false },
-      'clickup:869f2zpjg': { due: null, priority: 5, description: '', done: false },
+      'outlook:869f0abuc': { due: null, priority: 5, description: '', done: false },
+      'outlook:869f2zpjg': { due: null, priority: 5, description: '', done: false },
     },
   }, [closed, survives]);
 
   await recordConnector(async (writes) => {
-    await p.upsertSource('clickup', { items: [openTask('869f2zpjg')] });
-    assert.deepEqual(writes, [], 'the reconcile itself must write nothing to ClickUp');
+    await p.upsertSource('outlook', { items: [openTask('869f2zpjg')] });
+    assert.deepEqual(writes, [], 'the reconcile itself must write nothing to the source');
 
     // THE RED: this is the metadataCache `changed` event firing on the
     // reconcile's own write. Against the 0.14.2 bytes it records
@@ -169,7 +170,7 @@ test('THE BUG (a): a task closed at the source produces ZERO source writes acros
     assert.equal(closed.fm.status, 'done');
     assert.equal(closed.fm.done_local, true, 'a source-closed card is CHECKED here, not merely struck');
     assert.ok(closed.fm.done_at);
-    assert.equal(p.settings._shadow['clickup:869f0abuc'].done, true);
+    assert.equal(p.settings._shadow['outlook:869f0abuc'].done, true);
   });
 });
 
@@ -178,12 +179,12 @@ test('(a2) a stale shadow never reopens anything: the shadow heals, the source i
   // 0.14.3 both the sync plan and the push check "corrected" the source.
   const n = note('stale');
   const { p } = plugin({
-    _shadow: { 'clickup:stale': { due: null, priority: 5, description: '', done: true } },
+    _shadow: { 'outlook:stale': { due: null, priority: 5, description: '', done: true } },
   }, [n]);
   await recordConnector(async (writes) => {
-    await p.upsertSource('clickup', { items: [openTask('stale')] });
+    await p.upsertSource('outlook', { items: [openTask('stale')] });
     assert.deepEqual(writes, [], 'the source already says open; nothing may be written to it');
-    assert.equal(p.settings._shadow['clickup:stale'].done, false, 'the shadow follows the source');
+    assert.equal(p.settings._shadow['outlook:stale'].done, false, 'the shadow follows the source');
     p.clearSyncWrite(n.path);
     await p.detectAndPush(n.path);
     assert.deepEqual(writes, []);
@@ -204,7 +205,7 @@ test('(a2) a stale shadow never reopens anything: the shadow heals, the source i
 test('(a3) a shadow that lost its done flag never closes a task the source already closed', async () => {
   const n = note('869f0abuc', { status: 'done', done_local: true, done_at: '2026-09-17T09:00:00Z' });
   const { p } = plugin({
-    _shadow: { 'clickup:869f0abuc': { due: null, priority: 5, description: '', done: false } },
+    _shadow: { 'outlook:869f0abuc': { due: null, priority: 5, description: '', done: false } },
   }, [n]);
   await recordConnector(async (writes) => {
     await p.detectAndPush(n.path);
@@ -217,7 +218,7 @@ test('(a3) a shadow that lost its done flag never closes a task the source alrea
 test('(b) a check in Obsidian with the setting on produces EXACTLY ONE completion write', async () => {
   const n = note('check-me');
   const { p } = plugin({
-    _shadow: { 'clickup:check-me': { due: null, priority: 5, description: '', done: false } },
+    _shadow: { 'outlook:check-me': { due: null, priority: 5, description: '', done: false } },
   }, [n]);
   await recordConnector(async (writes) => {
     assert.equal(await p.toggleDoneLocal(n.path), true);
@@ -230,7 +231,7 @@ test('(b) a check in Obsidian with the setting on produces EXACTLY ONE completio
     await p.detectAndPush(n.path);
     assert.equal(writes.length, 1);
     // And the sync that follows does not close it a second time either.
-    await p.upsertSource('clickup', { items: [openTask('check-me')] });
+    await p.upsertSource('outlook', { items: [openTask('check-me')] });
     assert.equal(writes.length, 1, 'the close already reached the source');
   });
 });
@@ -238,7 +239,7 @@ test('(b) a check in Obsidian with the setting on produces EXACTLY ONE completio
 test('(b2) the one reopen that reaches a source is the person unchecking a card', async () => {
   const n = note('uncheck-me', { status: 'done', done_local: true, done_at: '2026-09-17T09:00:00Z' });
   const { p } = plugin({
-    _shadow: { 'clickup:uncheck-me': { due: null, priority: 5, description: '', done: true, doneAt: Date.now() } },
+    _shadow: { 'outlook:uncheck-me': { due: null, priority: 5, description: '', done: true, doneAt: Date.now() } },
   }, [n]);
   await recordConnector(async (writes) => {
     assert.equal(await p.toggleDoneLocal(n.path), true);
@@ -259,13 +260,13 @@ test('(c) with Complete on source off there is NO source write at all', async ()
   const { p } = plugin({
     completeOnSource: false,
     _shadow: {
-      'clickup:869f0abuc': { due: null, priority: 5, description: '', done: false },
-      'clickup:869f2zpjg': { due: null, priority: 5, description: '', done: false },
-      'clickup:check-me': { due: null, priority: 5, description: '', done: false },
+      'outlook:869f0abuc': { due: null, priority: 5, description: '', done: false },
+      'outlook:869f2zpjg': { due: null, priority: 5, description: '', done: false },
+      'outlook:check-me': { due: null, priority: 5, description: '', done: false },
     },
   }, [closed, survives, checked]);
   await recordConnector(async (writes) => {
-    await p.upsertSource('clickup', { items: [openTask('869f2zpjg'), openTask('check-me')] });
+    await p.upsertSource('outlook', { items: [openTask('869f2zpjg'), openTask('check-me')] });
     assert.equal(closed.fm.status, 'done', 'the note still follows the source');
     assert.deepEqual(writes, []);
     p.clearSyncWrite(closed.path);

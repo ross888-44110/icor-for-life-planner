@@ -221,6 +221,4 @@ test('the sync loop decides completion through syncCompletionPlan, nowhere else'
   assert.match(code, /syncCompletionPlan\(\{\s*\n?\s*prior/, 'upsertSource must call the pure decision');
   // The old inline comparison is the double-close hazard; it must be gone.
   assert.doesNotMatch(code, /prior\.doneLocal !== nextShadow\.done/, 'the inline completion comparison is back');
-  // And the fetch reads both spellings of the Todoist recurrence flag.
-  assert.match(code, /t\.due\.is_recurring \|\| t\.due\.recurring/, 'both api/v1 field names must be read');
 });

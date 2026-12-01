@@ -80,28 +80,6 @@ const CONNECTORS = {
     fetchOpen: null, setClosed: null, pushFields: null, probeGone: null,
     platforms: ['desktop', 'mobile'],
   },
-  todoist: {
-    id: 'todoist', label: 'Todoist', folder: 'Todoist', kind: 'task',
-    configured: (s) => !!trimmed(s.todoistToken),
-    fetchOpen: (s, deps) => todoistFetchOpen(s, deps),
-    setClosed: (s, item, closed) => todoistSetClosed(trimmed(s.todoistToken), item.id, closed),
-    pushFields: (s, item, pushes) => todoistPushFields(trimmed(s.todoistToken), item.id, pushes),
-    probeGone: (s, item, deps) => todoistProbeGone(trimmed(s.todoistToken), item.id, deps),
-    doneNotice: (closed) => (closed ? 'Planner: closed in Todoist.' : 'Planner: reopened in Todoist.'),
-    platforms: ['desktop', 'mobile'],
-    svg: 'M21 0H3C1.35 0 0 1.35 0 3v3.858s3.854 2.24 4.098 2.38c.31.18.694.177 1.004 0 .26-.147 8.02-4.608 8.136-4.675.279-.161.58-.107.748-.01.164.097.606.348.84.48.232.134.221.502.013.622l-9.712 5.59c-.346.2-.69.204-1.048.002C3.478 10.907.998 9.463 0 8.882v2.02l4.098 2.38c.31.18.694.177 1.004 0 .26-.147 8.02-4.609 8.136-4.676.279-.16.58-.106.748-.008.164.096.606.347.84.48.232.133.221.5.013.62-.208.121-9.288 5.346-9.712 5.59-.346.2-.69.205-1.048.002C3.478 14.951.998 13.506 0 12.926v2.02l4.098 2.38c.31.18.694.177 1.004 0 .26-.147 8.02-4.609 8.136-4.676.279-.16.58-.106.748-.009.164.097.606.348.84.48.232.133.221.502.013.622l-9.712 5.59c-.346.199-.69.204-1.048.001C3.478 18.994.998 17.55 0 16.97V21c0 1.65 1.35 3 3 3h18c1.65 0 3-1.35 3-3V3c0-1.65-1.35-3-3-3z',
-  },
-  clickup: {
-    id: 'clickup', label: 'ClickUp', folder: 'ClickUp', kind: 'task',
-    configured: (s) => !!trimmed(s.clickupToken),
-    fetchOpen: (s, deps) => clickupFetchOpen(s, deps),
-    setClosed: (s, item, closed) => clickupSetClosed(trimmed(s.clickupToken), item.id, item.listId, closed),
-    pushFields: (s, item, pushes) => clickupPushFields(trimmed(s.clickupToken), item.id, pushes),
-    probeGone: (s, item, deps) => clickupProbeGone(trimmed(s.clickupToken), item.id, deps),
-    doneNotice: (closed) => (closed ? 'Planner: closed in ClickUp.' : 'Planner: reopened in ClickUp.'),
-    platforms: ['desktop', 'mobile'],
-    svg: 'M2 18.439l3.69-2.828c1.961 2.56 4.044 3.739 6.363 3.739 2.307 0 4.33-1.166 6.203-3.704L22 18.405C19.298 22.065 15.941 24 12.053 24 8.178 24 4.788 22.078 2 18.439zM12.04 6.15l-6.568 5.66-3.036-3.52L12.055 0l9.543 8.296-3.05 3.509z',
-  },
   email: {
     id: 'email', label: 'Email', folder: 'Email', kind: 'task',
     configured: (s) => !!(trimmed(s.imapHost) && trimmed(s.imapUser) && trimmed(s.imapPassword)),
@@ -219,8 +197,8 @@ function canCompleteOnSource(source) { return !!(CONNECTORS[source] && CONNECTOR
 // is nothing to configure.
 //
 // Each connector's `configured` mirrors, field for field, the no-token guard
-// at the top of its fetch (todoistFetchOpen, clickupFetchOpen,
-// emailFetchStarred, calendarFetchDefs). The fetch guard decides whether a
+// at the top of its fetch (emailFetchStarred, outlookFetchOpen,
+// calendarFetchDefs). The fetch guard decides whether a
 // FETCH runs; this decides what the UI is allowed to claim before any fetch
 // has run. They must agree, and the test suite asserts they do.
 function sourceConfigured(settings, source) {
@@ -238,9 +216,6 @@ const DEFAULT_SETTINGS = {
   // renamed room is found on boot (detectPlannerFolder) instead of being
   // recreated empty beside the renamed one.
   plannerFolder: '02 Planner',
-  todoistToken: '',
-  clickupToken: '',
-  clickupTeamId: '',
   imapHost: 'imap.gmail.com',
   imapUser: '',
   imapPassword: '',
@@ -304,7 +279,9 @@ const DEFAULT_SETTINGS = {
   // checking a card also closes the task at the source / unstars the mail.
   completeOnSource: false,
   // pushEdits: due / priority / description edits in the note flow back to
-  // Todoist and ClickUp. Baseline-guarded: only fields the USER changed since
+  // a source whose connector takes field writes. Ross's build (2026-12-01)
+  // has none left since Todoist and ClickUp were removed, so this is
+  // dormant and has no toggle. Baseline-guarded: only fields the USER changed since
   // the last sync are pushed, so a fresh install never mass-writes.
   pushEdits: true,
   // The next-event strip above the sidebar logo (0.5.0 put it in the
@@ -324,10 +301,8 @@ const DEFAULT_SETTINGS = {
     evening: { start: '21:00', end: '21:45' },
   },
   routineWeekdaysDefault: ['mon', 'tue', 'wed', 'thu', 'fri'],
-  // Subtasks (2026-09-04). ClickUp returns subtasks only when asked, and an
-  // existing board must not flood on upgrade, so the ask is off by default.
-  // subtaskChecklist draws the "n of m subtasks" row on a parent card.
-  clickupIncludeSubtasks: false,
+  // Subtasks (2026-09-04). subtaskChecklist draws the "n of m subtasks" row
+  // on a parent card (a note whose children carry parent_id).
   subtaskChecklist: true,
   // Habits (2026-09-04; planner-owned since 0.10.0): one note per habit
   // under <planner folder>/Habits/, read for the all-day block under each
@@ -386,8 +361,6 @@ const SECRET_KEY_PREFIX = 'icor-for-life-planner-';
 // short-lived cache, refreshed from the first), and the account name shown
 // in settings. Signing out clears all four.
 const SECRET_FIELDS = {
-  todoistToken: 'todoist-token',
-  clickupToken: 'clickup-token',
   imapPassword: 'imap-password',
   outlookRefreshToken: 'outlook-refresh-token',
   outlookAccessToken: 'outlook-access-token',
@@ -698,7 +671,7 @@ function normalizeEnvFilePath(v) {
 }
 
 // The env key for a store id: the suffix after the plugin prefix in upper
-// snake case (todoist-token becomes TODOIST_TOKEN). A calendar feed's
+// snake case (imap-password becomes IMAP_PASSWORD). A calendar feed's
 // address keeps a PLANNER_ prefix, because the feed id is the member's own.
 function envKeyFor(secretId) {
   const id = String(secretId == null ? '' : secretId);
@@ -894,12 +867,10 @@ async function moveSecret(id, from, to) {
   return true;
 }
 
-// The rows of the settings tab's key list: the five credentials by name,
+// The rows of the settings tab's key list: the three credentials by name,
 // then every pasted calendar address. The Outlook expiry and the account
 // name travel with the access token (one sign-in, four keys).
 const SECRET_SLOT_LABELS = {
-  todoistToken: 'Todoist API token',
-  clickupToken: 'ClickUp API token',
   imapPassword: 'Mailbox app password',
   outlookRefreshToken: 'Outlook refresh token',
   outlookAccessToken: 'Outlook access token',
@@ -1721,326 +1692,6 @@ function threeWayMerge(sourceVals, localVals, shadow, pushEnabled) {
 }
 
 /* ========================================================================== *
- * Connector: Todoist (unified API v1, Bearer token, cursor pagination)
- * ========================================================================== */
-
-// Todoist API priority is INVERTED: 4 = P1 (highest) .. 1 = none.
-function todoistPriorityRank(apiPriority) {
-  if (!apiPriority || apiPriority === 1) return apiPriority === 1 ? 4 : 5;
-  return clampPriorityRank(5 - apiPriority);
-}
-
-async function todoistFetchOpen(settings, deps) {
-  const token = (settings.todoistToken || '').trim();
-  if (!token) return degraded('todoist', 'no-token', 'Todoist is not connected (no token).');
-  const rq = requestUrlOf(deps);
-  const base = 'https://api.todoist.com/api/v1';
-  const items = [];
-  let cursor = null;
-  try {
-    for (let page = 0; page < 20; page++) {
-      const url = `${base}/tasks?limit=200${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
-      const res = await rq({
-        url, method: 'GET', throw: false,
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.status === 401 || res.status === 403) {
-        return degraded('todoist', 'misconfigured', 'Todoist rejected the token.');
-      }
-      if (res.status < 200 || res.status >= 300) {
-        return degraded('todoist', 'unreachable', `Todoist returned HTTP ${res.status}.`);
-      }
-      const body = res.json || {};
-      for (const t of body.results || []) {
-        items.push({
-          source: 'todoist',
-          id: String(t.id),
-          title: t.content || '(untitled)',
-          description: (t.description || '').replace(/\s+$/, ''),
-          due: t.due && t.due.date ? String(t.due.date).slice(0, 10) : null,
-          priority: todoistPriorityRank(t.priority),
-          // v1 returns no url field (verified in the cockpit 2026-06-03);
-          // the app deep link is constructed from the id.
-          url: t.url || `https://app.todoist.com/app/task/${encodeURIComponent(String(t.id))}`,
-          tags: Array.isArray(t.labels) ? t.labels : [],
-          status: null,
-          // The recurrence flag on the Due object is named `is_recurring` in
-          // some api/v1 documents and `recurring` in others; both are read so
-          // a doc-side rename cannot silently turn every task non-recurring.
-          recurring: !!(t.due && (t.due.is_recurring || t.due.recurring)),
-          dueString: t.due && t.due.string ? String(t.due.string) : null,
-          // A subtask is an ordinary task with a parent id (2026-09-04).
-          parentId: t.parent_id ? String(t.parent_id) : null,
-        });
-      }
-      cursor = body.next_cursor || null;
-      if (!cursor) break;
-    }
-    // The loop only ever leaves `cursor` set by running out of pages: every
-    // other exit clears it first. A cursor still in hand is Todoist saying
-    // there is more, and those tasks are open, not finished.
-    return cursor
-      ? okResult('todoist', items, truncatedWarning(items.length), false)
-      : okResult('todoist', items);
-  } catch (e) {
-    return degraded('todoist', 'unreachable', 'Todoist is unreachable.');
-  }
-}
-
-/* ========================================================================== *
- * Connector: ClickUp (API v2, RAW token in Authorization - no Bearer prefix)
- * ========================================================================== */
-
-async function clickupApi(token, path, deps) {
-  const res = await requestUrlOf(deps)({
-    url: `https://api.clickup.com/api/v2${path}`,
-    method: 'GET', throw: false,
-    headers: { Authorization: token },
-  });
-  if (res.status === 401 || res.status === 403) {
-    const err = new Error('auth'); err.auth = true; throw err;
-  }
-  if (res.status === 404) throw goneError('ClickUp');
-  if (res.status < 200 || res.status >= 300) throw new Error(`HTTP ${res.status}`);
-  return res.json || {};
-}
-
-// The task query, one place: the open set assigned to me, ordered by due,
-// paged; subtasks only when the setting asks (ClickUp omits them otherwise).
-function clickupQuery(settings, myId, page) {
-  const qs = new URLSearchParams({
-    include_closed: 'false',
-    subtasks: settings && settings.clickupIncludeSubtasks === true ? 'true' : 'false',
-    order_by: 'due_date',
-    page: String(page),
-  });
-  qs.append('assignees[]', String(myId));
-  return qs.toString();
-}
-
-// The identity of that query, as one string. Everything that can shrink the
-// open set WITHOUT anything having been completed belongs in here: the
-// subtasks toggle, the pinned workspace, and the account the token resolves
-// to. It rides back on the result and is stored beside each item's shadow, so
-// a later sync asking a narrower question can tell "this task is finished"
-// from "this task is no longer being asked about".
-function clickupScopeKey(settings, myId) {
-  const s = settings || {};
-  const sub = s.clickupIncludeSubtasks === true ? '1' : '0';
-  const team = (s.clickupTeamId || '').trim() || '*';
-  return `sub=${sub}|team=${team}|me=${myId == null ? '' : String(myId)}`;
-}
-
-async function clickupFetchOpen(settings, deps) {
-  const token = (settings.clickupToken || '').trim();
-  if (!token) return degraded('clickup', 'no-token', 'ClickUp is not connected (no token).');
-  try {
-    // Who am I - assignee filter derives from the token, never hard-coded.
-    const me = await clickupApi(token, '/user', deps);
-    const myId = me && me.user && me.user.id;
-    if (!myId) return degraded('clickup', 'misconfigured', 'ClickUp: could not derive the user from the token.');
-
-    // Which workspaces - configured id first, else every team on the token.
-    let teamIds = [];
-    const configured = (settings.clickupTeamId || '').trim();
-    if (configured) {
-      teamIds = [configured];
-    } else {
-      const teams = await clickupApi(token, '/team', deps);
-      teamIds = ((teams && teams.teams) || []).map((t) => String(t.id));
-    }
-    if (!teamIds.length) return degraded('clickup', 'misconfigured', 'ClickUp: no workspace visible to this token.');
-
-    const items = [];
-    let truncated = false;
-    for (const teamId of teamIds) {
-      // Set only by an exit that ClickUp itself declared final. Running the
-      // page counter out is not such an exit.
-      let walked = false;
-      for (let page = 0; page < 20; page++) {
-        const data = await clickupApi(token, `/team/${encodeURIComponent(teamId)}/task?${clickupQuery(settings, myId, page)}`, deps);
-        const tasks = (data && data.tasks) || [];
-        for (const t of tasks) {
-          const st = (t.status && t.status.type || '').toLowerCase();
-          if (st === 'done' || st === 'closed') continue;
-          const dueMs = t.due_date ? Number(t.due_date) : null;
-          items.push({
-            source: 'clickup',
-            id: String(t.id),
-            title: t.name || '(untitled)',
-            description: ((t.text_content || t.description || '')).replace(/\s+$/, ''),
-            due: dueMs && Number.isFinite(dueMs) ? localDayStr(new Date(dueMs)) : null,
-            priority: t.priority && t.priority.id != null ? clampPriorityRank(Number(t.priority.id)) : 5,
-            url: t.url || null,
-            tags: Array.isArray(t.tags) ? t.tags.map((x) => x.name).filter(Boolean) : [],
-            status: (t.status && t.status.status) || null,
-            listId: t.list && t.list.id ? String(t.list.id) : null,
-            // ClickUp's API exposes no recurrence flag (recurrence is an
-            // automation, not a task field). Unknown, so the occurrence rule
-            // still applies when the due moves forward past its baseline.
-            recurring: null,
-            dueString: null,
-            parentId: t.parent ? String(t.parent) : null,
-          });
-        }
-        if (!tasks.length || (data && data.last_page === true)) { walked = true; break; }
-      }
-      if (!walked) truncated = true;
-    }
-    const out = truncated
-      ? okResult('clickup', items, truncatedWarning(items.length), false)
-      : okResult('clickup', items);
-    out.scope = clickupScopeKey(settings, myId);
-    return out;
-  } catch (e) {
-    if (e && e.auth) return degraded('clickup', 'misconfigured', 'ClickUp rejected the token.');
-    return degraded('clickup', 'unreachable', 'ClickUp is unreachable.');
-  }
-}
-
-/* ========================================================================== *
- * Source WRITE clients (v0.2.0, armed by settings only; never called
- * otherwise). Every writer throws on failure - callers catch and Notice.
- * ========================================================================== */
-
-// rank 1..5 back to the Todoist API's inverted scale (1=P1 highest -> api 4).
-function todoistApiPriority(rank) {
-  const r = clampPriorityRank(rank);
-  return r >= 5 ? 1 : 5 - r;
-}
-
-async function todoistWrite(token, path, payload) {
-  const res = await requestUrl({
-    url: `https://api.todoist.com/api/v1${path}`,
-    method: 'POST', throw: false,
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: payload ? JSON.stringify(payload) : undefined,
-  });
-  if (res.status === 404) throw goneError('Todoist');
-  if (res.status < 200 || res.status >= 300) throw new Error(`Todoist HTTP ${res.status}`);
-}
-
-// Is this task still in Todoist? true = deleted, false = still there,
-// null = could not tell (network, auth, anything but a clean answer).
-// GET /tasks/{id} answers 404 for a task that was deleted OR permanently
-// removed after completion; a completed task that still exists answers 200
-// with is_completed true, which is "still there" and reconcile's own
-// business.
-async function todoistProbeGone(token, id, deps) {
-  try {
-    const res = await requestUrlOf(deps)({
-      url: `https://api.todoist.com/api/v1/tasks/${encodeURIComponent(id)}`,
-      method: 'GET', throw: false,
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (res.status === 404) return true;
-    if (res.status >= 200 && res.status < 300) return false;
-    return null;
-  } catch { return null; }
-}
-
-async function todoistSetClosed(token, id, closed) {
-  await todoistWrite(token, `/tasks/${encodeURIComponent(id)}/${closed ? 'close' : 'reopen'}`);
-}
-
-async function todoistPushFields(token, id, pushes) {
-  const payload = {};
-  if ('title' in pushes) {
-    const name = pushableTitle(pushes.title);
-    if (name) payload.content = name;
-  }
-  if ('description' in pushes) payload.description = pushes.description || '';
-  if ('priority' in pushes) payload.priority = todoistApiPriority(pushes.priority);
-  if ('due' in pushes) {
-    if (pushes.due) payload.due_date = pushes.due;
-    else payload.due_string = 'no date';
-  }
-  if (Object.keys(payload).length) await todoistWrite(token, `/tasks/${encodeURIComponent(id)}`, payload);
-}
-
-async function clickupWrite(token, path, payload) {
-  const res = await requestUrl({
-    url: `https://api.clickup.com/api/v2${path}`,
-    method: 'PUT', throw: false,
-    headers: { Authorization: token, 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  if (res.status === 404) throw goneError('ClickUp');
-  if (res.status < 200 || res.status >= 300) throw new Error(`ClickUp HTTP ${res.status}`);
-}
-
-// ClickUp has no universal close: statuses are per-list. Resolve the list's
-// own done/closed (or open) status name once and cache it for the session.
-const _clickupStatusCache = new Map();
-async function clickupStatusName(token, listId, wantClosed) {
-  const cacheKey = `${listId}`;
-  if (!_clickupStatusCache.has(cacheKey)) {
-    const res = await requestUrl({
-      url: `https://api.clickup.com/api/v2/list/${encodeURIComponent(listId)}`,
-      method: 'GET', throw: false, headers: { Authorization: token },
-    });
-    if (res.status < 200 || res.status >= 300) throw new Error(`ClickUp HTTP ${res.status}`);
-    _clickupStatusCache.set(cacheKey, (res.json && res.json.statuses) || []);
-  }
-  const statuses = _clickupStatusCache.get(cacheKey);
-  const byType = (t) => statuses.find((x) => (x.type || '').toLowerCase() === t);
-  const hit = wantClosed ? (byType('closed') || byType('done')) : byType('open');
-  if (!hit || !hit.status) throw new Error('ClickUp: no matching list status');
-  return hit.status;
-}
-
-async function clickupSetClosed(token, id, listId, closed) {
-  if (!listId) throw new Error('ClickUp: task has no list id yet (resync first)');
-  const status = await clickupStatusName(token, listId, closed);
-  await clickupWrite(token, `/task/${encodeURIComponent(id)}`, { status });
-}
-
-// Is this task still in ClickUp? 404 is the plain answer; a task in the
-// ClickUp trash answers 200 with `deleted: true`, which is the same thing
-// as far as the vault is concerned. A task that is there with a status that
-// is neither done nor closed answers 'open': it left the query (unassigned,
-// or its parent closed), it was not finished, and the note is left alone.
-async function clickupProbeGone(token, id, deps) {
-  try {
-    const res = await requestUrlOf(deps)({
-      url: `https://api.clickup.com/api/v2/task/${encodeURIComponent(id)}`,
-      method: 'GET', throw: false,
-      headers: { Authorization: token },
-    });
-    if (res.status === 404) return true;
-    if (res.status >= 200 && res.status < 300) {
-      if (res.json && res.json.deleted === true) return true;
-      const st = (res.json && res.json.status && res.json.status.type || '').toLowerCase();
-      return st && st !== 'done' && st !== 'closed' ? 'open' : false;
-    }
-    return null;
-  } catch { return null; }
-}
-
-async function clickupPushFields(token, id, pushes) {
-  const payload = {};
-  if ('title' in pushes) {
-    const name = pushableTitle(pushes.title);
-    if (name) payload.name = name;
-  }
-  if ('description' in pushes) payload.description = pushes.description || '';
-  if ('priority' in pushes) {
-    const r = clampPriorityRank(pushes.priority);
-    payload.priority = r >= 5 ? null : r;
-  }
-  if ('due' in pushes) {
-    if (pushes.due) {
-      const [y, m, d] = pushes.due.split('-').map(Number);
-      payload.due_date = new Date(y, m - 1, d, 12, 0, 0).getTime();
-      payload.due_date_time = false;
-    } else {
-      payload.due_date = null;
-    }
-  }
-  if (Object.keys(payload).length) await clickupWrite(token, `/task/${encodeURIComponent(id)}`, payload);
-}
-
-/* ========================================================================== *
  * Connector: Outlook through Microsoft Graph (2026-09-06), signed in with the
  * member's OWN Entra app registration. myICOR holds no developer account,
  * never sees a client id or a token; each member registers the app in their
@@ -2109,12 +1760,11 @@ const requestUrlOf = (deps) => (deps && deps.requestUrl) || requestUrl;
  * Will retry on sync.").
  *
  * The flag rides ON the error, set by the writers that read the status code,
- * and NOTHING else counts. A message carrying "404" is not evidence: inside
- * clickupSetClosed the list lookup (GET /list/{listId}) can 404 on its own,
- * for a stale list_id or a list the token can no longer see, and reading
- * that as "the task is gone" would trash a note whose task is alive and
- * well (Flint, 2026-09-17, finding 1). Every writer that can tell sets the
- * flag: todoistWrite, clickupWrite, clickupApi and graphHttpError.
+ * and NOTHING else counts. A message carrying "404" is not evidence: a
+ * lookup of something else (a list, a folder) can 404 on its own, and
+ * reading that as "the task is gone" would trash a note whose task is alive
+ * and well (Flint, 2026-09-17, finding 1). Every writer that can tell sets
+ * the flag: graphHttpError today (Todoist and ClickUp removed 2026-12-01).
  */
 function goneError(label) {
   const e = new Error(`${label} HTTP 404`);
@@ -2811,7 +2461,7 @@ const IMAP_PROVIDERS = [
   {
     id: 'outlook', label: 'Outlook / Microsoft 365', test: /outlook|office365|office\.com|hotmail|live\.com/i,
     appPasswordUrl: null,
-    hint: 'Microsoft retired password sign-in for IMAP, so Outlook and Microsoft 365 mailboxes cannot connect here yet; they need OAuth, which is on the way. Todoist, ClickUp and the calendar still sync.',
+    hint: 'Microsoft retired password sign-in for IMAP, so Outlook and Microsoft 365 mailboxes cannot connect here; they need OAuth, so use the Outlook sign-in instead. The calendar still syncs.',
   },
   {
     id: 'fastmail', label: 'Fastmail', test: /fastmail/i,
@@ -2864,7 +2514,7 @@ function classifyImapError(err, host, opts) {
   const provider = imapProviderOf(host);
   const out = (reason, message, hint, docUrl) => ({ reason, message, hint: hint || null, docUrl: docUrl || null });
   if (/tls unavailable/i.test(msg)) {
-    return out('unsupported', 'Starred email needs the desktop app (IMAP). Todoist, ClickUp and Calendar still sync here.');
+    return out('unsupported', 'Starred email needs the desktop app (IMAP). Outlook and Calendar still sync here.');
   }
   if (provider.id === 'outlook') {
     return out('auth-oauth-required', 'Outlook / Microsoft 365 cannot sign in with a password over IMAP.', provider.hint);
@@ -4978,7 +4628,9 @@ function absenceVerdict(probe) { return probe === true ? 'gone' : probe === 'ope
 // finished. Task sources only: a mail id is renumbered by a mailbox rebuild
 // or a move, and an older done note has no recorded mailbox generation to
 // tell "deleted" from "renumbered", so a UID not found there is no evidence.
-const DONE_SWEEP_SOURCES = ['todoist', 'clickup'];
+// Ross's build (2026-12-01): empty since Todoist and ClickUp were removed;
+// the sweep stays for any future task source that can say "deleted".
+const DONE_SWEEP_SOURCES = [];
 function doneSweepBatch(source, allItems, openIds, mark, max) {
   if (mark === true || !DONE_SWEEP_SOURCES.includes(source)) return { batch: [], next: true };
   const after = typeof mark === 'string' ? mark : null;
@@ -8846,7 +8498,7 @@ function markInkPlugin(el, pluginId) {
 }
 
 function sourceMarkEl(source) {
-  const meta = SOURCES[source] || SOURCES.todoist;
+  const meta = SOURCES[source] || SOURCES.manual;
   const span = document.createElement('span');
   span.className = `iplan-source-mark iplan-source-${source}`;
   span.setAttribute('aria-label', meta.label);
@@ -11541,30 +11193,6 @@ class IcorPlannerSettingTab extends PluginSettingTab {
       renderFolderPlan();
     });
 
-    new Setting(containerEl).setName('Todoist').setHeading();
-    secret(new Setting(containerEl)
-      .setName('API token')
-      .setDesc(`Todoist -> Settings -> Integrations -> Developer -> API token.${storedIn}`),
-      () => readSecret(this.plugin.settings, secrets, 'todoistToken'),
-      (v) => { writeSecret(this.plugin.settings, secrets, 'todoistToken', v); }, 'paste token');
-
-    new Setting(containerEl).setName('ClickUp').setHeading();
-    secret(new Setting(containerEl)
-      .setName('Personal API token')
-      .setDesc(`ClickUp -> avatar -> Settings -> Apps -> API Token. Starts with pk_.${storedIn}`),
-      () => readSecret(this.plugin.settings, secrets, 'clickupToken'),
-      (v) => { writeSecret(this.plugin.settings, secrets, 'clickupToken', v); }, 'pk_...');
-    new Setting(containerEl)
-      .setName('Workspace ID (optional)')
-      .setDesc('Leave empty to read every workspace the token can see.')
-      .addText((t) => t.setValue(this.plugin.settings.clickupTeamId)
-        .onChange(async (v) => { this.plugin.settings.clickupTeamId = v.trim(); await this.plugin.saveSettings(); }));
-    new Setting(containerEl)
-      .setName('Include subtasks')
-      .setDesc('Also fetch ClickUp subtasks assigned to you. Each becomes a card that names its parent, and the parent card counts them. Off by default so an existing board does not fill up on upgrade.')
-      .addToggle((t) => t.setValue(this.plugin.settings.clickupIncludeSubtasks === true)
-        .onChange(async (v) => { this.plugin.settings.clickupIncludeSubtasks = v; await this.plugin.saveSettings(); }));
-
     new Setting(containerEl).setName('Starred email (IMAP)').setHeading();
     if (!Platform.isDesktopApp) {
       // IMAP needs a raw TLS socket, which the mobile app does not have
@@ -12142,7 +11770,7 @@ class IcorPlannerSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName('Two-way sync').setHeading();
     new Setting(containerEl)
       .setName('Complete on source')
-      .setDesc('Tasks from a connected source are a mirror: complete here and it completes there, deleted there and it disappears here (the note goes to Obsidian\'s trash, where you can get it back). What this switch does: checking a card here also closes the task in Todoist / ClickUp, unstars the email and marks the Outlook flag complete. Unchecking a card you had checked reopens it, also after a sync has confirmed the close. What it never does: it never changes a status at the source to make it match this vault. The source always wins. When a task is completed there, the card here simply follows and nothing is sent back, so a task you published or closed in the source app can never be reopened by the planner. Off = completing stays local to this vault: a task the source closed cannot be reopened from here, and a checked recurring task stays struck until it is completed in the source app. For Outlook this needs the Mail.ReadWrite permission, which is asked for only when you switch this on: if Outlook is signed in, a Microsoft sign-in opens to grant it (switching off does not take it back; sign out for that).')
+      .setDesc('Tasks from a connected source are a mirror: complete here and it completes there, deleted there and it disappears here (the note goes to Obsidian\'s trash, where you can get it back). What this switch does: checking a card here also unstars the email and marks the Outlook flag complete. Unchecking a card you had checked reopens it, also after a sync has confirmed the close. What it never does: it never changes a status at the source to make it match this vault. The source always wins. When a task is completed there, the card here simply follows and nothing is sent back, so a task you published or closed in the source app can never be reopened by the planner. Off = completing stays local to this vault: a task the source closed cannot be reopened from here, and a checked recurring task stays struck until it is completed in the source app. For Outlook this needs the Mail.ReadWrite permission, which is asked for only when you switch this on: if Outlook is signed in, a Microsoft sign-in opens to grant it (switching off does not take it back; sign out for that).')
       .addToggle((t) => t.setValue(this.plugin.settings.completeOnSource)
         .onChange(async (v) => {
           this.plugin.settings.completeOnSource = v;
@@ -12164,12 +11792,6 @@ class IcorPlannerSettingTab extends PluginSettingTab {
           await this.plugin.saveSettings();
         }));
     new Setting(containerEl)
-      .setName('Push edits to source')
-      .setDesc('Tasks from a connected source are a mirror. Edit the title, the due date, the priority or the body of a note and the change flows back to Todoist and ClickUp. Only what you changed since the last sync is sent; if the same thing changed on both sides, the source wins and your note is updated to match. Your own planning is never sent anywhere: the day a card sits on, its order, the star for the week and the note you linked it to stay in your vault. Off = edits stay in the vault and the source still updates the note.')
-      .addToggle((t) => t.setValue(this.plugin.settings.pushEdits)
-        .onChange(async (v) => { this.plugin.settings.pushEdits = v; await this.plugin.saveSettings(); }));
-
-    new Setting(containerEl)
       .setName('Sync now')
       .setDesc(this.plugin.lastSyncAt ? `Last sync ${fmtTimeHM(this.plugin.lastSyncAt)}.` : 'No sync yet this session.')
       .addButton((b) => b.setButtonText('Sync').setCta()
@@ -12186,7 +11808,7 @@ module.exports.__test = {
   // display formats (2026-09-07)
   setDisplayFormatSource, displayFormats, templatesFormats, resolveDisplayFormats, fmtWithMoment, fmtTimeHM,
   decodeRfc2047, icsUnescape,
-  todoistPriorityRank, imapSplitResponses, imapQuote, imapUidOrThrow,
+  imapSplitResponses, imapQuote, imapUidOrThrow,
   imapProviderOf, classifyImapError, imapReplyError, imapReasonToConnector, imapConnect, IMAP_PROVIDERS,
   imapTransportOptions, imapTlsOptions, imapSession, imapItemsFromFetch, imapFetchStarredRaw, imapSetStarredRaw,
   imapPreflight, imapProbe, IMAP_PRESETS, imapPresetFields, imapActivePreset,
@@ -12207,16 +11829,16 @@ module.exports.__test = {
   zonedToUtc, tzOffsetMinutes, hmToMin, lunchBandHeight,
   WINDOWS_TZ_TO_IANA, normalizeTzid, isIanaZone, resolveTzid, tzidUtcPrefixOffset,
   icsUtcOffsetToMinutes, ianaForOffsets, calendarTzWarning, degraded, okResult, truncatedWarning,
-  threeWayMerge, todoistApiPriority, TWO_WAY_FIELDS, pushableTitle,
+  threeWayMerge, TWO_WAY_FIELDS, pushableTitle,
   goneError, isGoneError, goneProbeBatch, absenceVerdict, canProbeGone, goneNotice, doneSweepBatch,
-  GONE_PROBE_MAX_PER_SYNC, todoistProbeGone, clickupProbeGone,
+  GONE_PROBE_MAX_PER_SYNC,
   htmlishToText, segmentInfo, fmtLeft, fmtDayTitle, fmtDayLabel,
   trayDefaultTab, trayVisibleTabs, trayTabLabel, trayEffectiveTab,
   trayEmptyState, trayConnectionState, TRAY_COPY, fmtOpenItems,
   trayRevealDecision, trayRevealSpendsTurn,
   sourceConfigured, isSyncedSource, canPushToSource, canCompleteOnSource,
   SYNCED_SOURCES, TASK_SOURCES, MANUAL_SOURCE, FETCHED_SOURCES, CONNECTORS,
-  manualExternalId, manualItemFrontmatter, reconcileStaleIds, scopeAgrees, clickupScopeKey, EMAIL_MAX_ITEMS,
+  manualExternalId, manualItemFrontmatter, reconcileStaleIds, scopeAgrees, EMAIL_MAX_ITEMS,
   itemFromFrontmatter, clampPriorityRank, safeBasename,
   syncCompletionPlan, occurrenceAdvanced, reopenDecision, appendOccurrence,
   syncWriteIsOwn, SYNC_WRITE_MAX_PATHS,
@@ -12224,7 +11846,7 @@ module.exports.__test = {
   remapByMessageId, remapNotice,
   ghostItemsFor, pruneShadows, normalizeOccurrences, OCCURRENCE_CAP, DONE_SHADOW_MAX_AGE_MS,
   agendaSections, laneSequence, TRAY_TABS,
-  todoistFetchOpen, clickupFetchOpen, emailFetchStarred, calendarFetchDefs,
+  emailFetchStarred, calendarFetchDefs,
   checklistModel, checklistProgressText, parseLogTable, logRowFor, upsertLogRow, removeLogRow, markerState,
   // weeks (0.14.0): the weekly priorities and the daily highlights
   WEEK_TYPE, WEEK_VIEW_TYPE, WEEK_ISO_RE, WEEK_HIGHLIGHT_MARKERS,
@@ -12240,7 +11862,7 @@ module.exports.__test = {
   routineSteps, parseRoutineNote, routineRowState, routineHalf, routineOccurrence, routineOccurrences,
   routineCardState, routineKicker, routineTimeLabel, routineLogAfterStep, routineLogSkipped, routineLogReset,
   validateRoutineInput, routineTemplate,
-  clickupQuery, buildItemIndex, parentOf, parentTitleFor, childrenOfItem, subtaskCounter, subtaskCounterText,
+  buildItemIndex, parentOf, parentTitleFor, childrenOfItem, subtaskCounter, subtaskCounterText,
   subtaskRowMeta, cardChips, isDone, fmtDayNum,
   HABIT_TYPE, HABIT_LOG_SENTINEL, HABIT_LOG_SECTION, HABIT_CADENCES, HABIT_CADENCE_NAMES, HABIT_STATUSES,
   HABIT_MONTH_DAY_MAX, HABIT_SCHEDULE_FIELDS, HABIT_IMPORT_REMOVED_FIELDS, BOARD_ONLY_TABS,

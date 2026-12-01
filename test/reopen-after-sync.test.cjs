@@ -18,7 +18,7 @@ const fs = require('node:fs');
 const T = require('./harness.cjs');
 
 const item = (o) => Object.assign({
-  source: 'todoist', id: '1', status: 'open', doneLocal: false, reopenPending: false,
+  source: 'outlook', id: '1', status: 'open', doneLocal: false, reopenPending: false,
   due: '2026-09-01', priority: 5, plannedDay: null, plannedHalf: null, recurring: false,
 }, o);
 
@@ -36,21 +36,21 @@ test('pruneShadows: a done shadow with a note is the memory that lets an uncheck
   const now = Date.UTC(2026, 8, 4);
   const day = 86400000;
   const shadows = {
-    'todoist:kept-open': { due: '2026-09-01', done: false },
-    'todoist:kept-done': { due: '2026-09-01', done: true, doneAt: now - 10 * day },
-    'todoist:no-note': { due: '2026-09-01', done: true, doneAt: now - day },
-    'todoist:too-old': { due: '2026-09-01', done: true, doneAt: now - 91 * day },
-    'todoist:old-but-open': { due: '2026-09-01', done: false, doneAt: now - 200 * day },
-    'clickup:kept-done': { due: '2026-09-01', done: true, doneAt: now - 91 * day },
+    'outlook:kept-open': { due: '2026-09-01', done: false },
+    'outlook:kept-done': { due: '2026-09-01', done: true, doneAt: now - 10 * day },
+    'outlook:no-note': { due: '2026-09-01', done: true, doneAt: now - day },
+    'outlook:too-old': { due: '2026-09-01', done: true, doneAt: now - 91 * day },
+    'outlook:old-but-open': { due: '2026-09-01', done: false, doneAt: now - 200 * day },
+    'email:kept-done': { due: '2026-09-01', done: true, doneAt: now - 91 * day },
   };
   const existing = new Set(['kept-open', 'kept-done', 'too-old', 'old-but-open']);
   const open = new Set(['kept-open', 'old-but-open']);
-  const dropped = T.pruneShadows(shadows, 'todoist', existing, open, now);
-  assert.deepEqual(dropped.sort(), ['todoist:no-note', 'todoist:too-old']);
+  const dropped = T.pruneShadows(shadows, 'outlook', existing, open, now);
+  assert.deepEqual(dropped.sort(), ['outlook:no-note', 'outlook:too-old']);
   assert.equal(T.DONE_SHADOW_MAX_AGE_MS, 90 * day);
   // A shadow whose id is in the open set but has no note yet (a create that
   // raced) is kept: the next sync settles it.
-  assert.deepEqual(T.pruneShadows({ 'todoist:racing': { done: false } }, 'todoist', new Set(), new Set(['racing']), now), []);
+  assert.deepEqual(T.pruneShadows({ 'outlook:racing': { done: false } }, 'outlook', new Set(), new Set(['racing']), now), []);
 });
 
 test('reconcileStaleIds stands down while a reopen is pending', () => {
@@ -59,12 +59,12 @@ test('reconcileStaleIds stands down while a reopen is pending', () => {
     item({ id: 'reopening', status: 'open', reopenPending: true }),
     item({ id: 'still-open' }),
   ];
-  const out = T.reconcileStaleIds('todoist', items, new Set(['still-open']));
+  const out = T.reconcileStaleIds('outlook', items, new Set(['still-open']));
   assert.deepEqual(out.map((i) => i.id), ['gone'], 'the pending reopen must not be re-closed');
 });
 
 test('itemFromFrontmatter reads reopen_pending', () => {
-  const base = { type: 'planner-item', source: 'todoist', external_id: '1', title: 'x' };
+  const base = { type: 'planner-item', source: 'outlook', external_id: '1', title: 'x' };
   assert.equal(T.itemFromFrontmatter(base, 'p', 'b').reopenPending, false);
   assert.equal(T.itemFromFrontmatter(Object.assign({ reopen_pending: true }, base), 'p', 'b').reopenPending, true);
   assert.equal(T.itemFromFrontmatter(Object.assign({ reopen_pending: 'yes' }, base), 'p', 'b').reopenPending, false, 'only a real true counts');

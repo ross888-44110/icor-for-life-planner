@@ -73,7 +73,7 @@ const FIXTURE = [
   'QUOTED="with spaces inside"',
   'SINGLE=\'single\'',
   'SPACED = spaced value ',
-  '#TODOIST_TOKEN=commented-out',
+  '#OUTLOOK_REFRESH_TOKEN=commented-out',
   'LITERAL=$SUPABASE_URL/x',
   'TRAILING=value # not a comment',
   '',
@@ -87,7 +87,7 @@ test('the parser: comments, blanks, export, quotes, spacing, no interpolation, f
   assert.equal(p.QUOTED, 'with spaces inside');
   assert.equal(p.SINGLE, 'single');
   assert.equal(p.SPACED, 'spaced value');
-  assert.equal('TODOIST_TOKEN' in p, false, 'a commented-out line is a comment');
+  assert.equal('OUTLOOK_REFRESH_TOKEN' in p, false, 'a commented-out line is a comment');
   assert.equal(p.LITERAL, '$SUPABASE_URL/x', 'no interpolation');
   assert.equal(p.TRAILING, 'value # not a comment', 'no inline comments: the value is everything after the first =');
   assert.equal(p.LAST, '9', 'a file without a trailing newline still yields its last line');
@@ -101,19 +101,19 @@ test('the parser: comments, blanks, export, quotes, spacing, no interpolation, f
 test('the env key of every store id, and the store ids themselves are unchanged', () => {
   assert.equal(T.SECRET_KEY_PREFIX, 'icor-for-life-planner-');
   assert.deepEqual(T.SECRET_FIELDS, {
-    todoistToken: 'todoist-token', clickupToken: 'clickup-token', imapPassword: 'imap-password',
+    imapPassword: 'imap-password',
     outlookRefreshToken: 'outlook-refresh-token', outlookAccessToken: 'outlook-access-token',
     outlookExpiresAt: 'outlook-expires-at', outlookAccount: 'outlook-account',
   }, 'the ids members already have in their keychain must keep resolving');
   const want = {
-    todoistToken: 'TODOIST_TOKEN', clickupToken: 'CLICKUP_TOKEN', imapPassword: 'IMAP_PASSWORD',
+    imapPassword: 'IMAP_PASSWORD',
     outlookRefreshToken: 'OUTLOOK_REFRESH_TOKEN', outlookAccessToken: 'OUTLOOK_ACCESS_TOKEN',
     outlookExpiresAt: 'OUTLOOK_EXPIRES_AT', outlookAccount: 'OUTLOOK_ACCOUNT',
   };
   for (const [field, key] of Object.entries(want)) assert.equal(T.envKeyFor(T.fieldSecretKey(field)), key, field);
   assert.equal(T.envKeyFor(T.calendarSecretKey('cal-1')), 'PLANNER_CALENDAR_CAL_1');
   assert.equal(T.envKeyFor(T.calendarSecretKey('Cal Work')), 'PLANNER_CALENDAR_CAL_WORK');
-  assert.equal(T.envKeyFor('todoist-token'), 'TODOIST_TOKEN', 'a bare suffix maps the same way');
+  assert.equal(T.envKeyFor('outlook-refresh-token'), 'OUTLOOK_REFRESH_TOKEN', 'a bare suffix maps the same way');
   assert.throws(() => T.envKeyFor(''), /not an env key/);
   assert.throws(() => T.envLineFor('bad key', 'x'), /not an env key/);
   assert.equal(T.envLineFor('A', 'one\ntwo\r\n'), 'A=onetwo', 'a value cannot carry a line break into the file');
@@ -121,14 +121,14 @@ test('the env key of every store id, and the store ids themselves are unchanged'
 
 test('the writer appends one line and every byte before it is the byte that came in', () => {
   const noNl = 'A=1\nB=2';
-  const out = T.upsertEnvLine(noNl, 'TODOIST_TOKEN', 'tok');
+  const out = T.upsertEnvLine(noNl, 'OUTLOOK_REFRESH_TOKEN', 'tok');
   assert.ok(out.startsWith(noNl), 'the existing bytes are a prefix of the result');
-  assert.equal(out, 'A=1\nB=2\nTODOIST_TOKEN=tok\n', 'a separator when the file did not end in one, then the line, then a newline');
+  assert.equal(out, 'A=1\nB=2\nOUTLOOK_REFRESH_TOKEN=tok\n', 'a separator when the file did not end in one, then the line, then a newline');
   assert.equal(T.upsertEnvLine('A=1\n', 'K', 'v'), 'A=1\nK=v\n');
   assert.equal(T.upsertEnvLine('', 'K', 'v'), 'K=v\n');
   assert.equal(T.upsertEnvLine(null, 'K', 'v'), 'K=v\n');
   assert.equal(T.upsertEnvLine('A=1\r\nB=2', 'K', 'v'), 'A=1\r\nB=2\r\nK=v\r\n', 'a CRLF file gets a CRLF line');
-  assert.equal(T.upsertEnvLine(FIXTURE, 'TODOIST_TOKEN', 'tok'), `${FIXTURE}\nTODOIST_TOKEN=tok\n`, 'a commented-out key is not the line to edit');
+  assert.equal(T.upsertEnvLine(FIXTURE, 'OUTLOOK_REFRESH_TOKEN', 'tok'), `${FIXTURE}\nOUTLOOK_REFRESH_TOKEN=tok\n`, 'a commented-out key is not the line to edit');
 });
 
 test('the writer rewrites exactly one line, the first occurrence, and leaves the rest byte-identical', () => {
@@ -152,14 +152,14 @@ test('the writer rewrites exactly one line, the first occurrence, and leaves the
 });
 
 test('the writer is idempotent, and clearing keeps the slot without ever adding one', () => {
-  const once = T.upsertEnvLine(FIXTURE, 'TODOIST_TOKEN', 'tok');
-  assert.equal(T.upsertEnvLine(once, 'TODOIST_TOKEN', 'tok'), once, 'the same text back when the line already reads so');
+  const once = T.upsertEnvLine(FIXTURE, 'OUTLOOK_REFRESH_TOKEN', 'tok');
+  assert.equal(T.upsertEnvLine(once, 'OUTLOOK_REFRESH_TOKEN', 'tok'), once, 'the same text back when the line already reads so');
   assert.equal(T.upsertEnvLine(FIXTURE, 'LAST', '9'), FIXTURE, 'identity on a present exact line, trailing newline or not');
   assert.equal(T.upsertEnvLine(FIXTURE, 'ABSENT', ''), FIXTURE, 'an empty value for an absent key adds nothing');
-  const cleared = T.upsertEnvLine(once, 'TODOIST_TOKEN', '');
-  assert.equal(cleared, `${FIXTURE}\nTODOIST_TOKEN=\n`, 'a present key clears to KEY=');
-  assert.equal(T.parseEnvText(cleared).TODOIST_TOKEN, '');
-  assert.equal(T.upsertEnvLine(cleared, 'TODOIST_TOKEN', ''), cleared, 'clearing twice is the identity');
+  const cleared = T.upsertEnvLine(once, 'OUTLOOK_REFRESH_TOKEN', '');
+  assert.equal(cleared, `${FIXTURE}\nOUTLOOK_REFRESH_TOKEN=\n`, 'a present key clears to KEY=');
+  assert.equal(T.parseEnvText(cleared).OUTLOOK_REFRESH_TOKEN, '');
+  assert.equal(T.upsertEnvLine(cleared, 'OUTLOOK_REFRESH_TOKEN', ''), cleared, 'clearing twice is the identity');
 });
 
 test('the store: load, read from memory, write through one queue with a fresh read first', async () => {
@@ -169,26 +169,26 @@ test('the store: load, read from memory, write through one queue with a fresh re
   await s.load();
   assert.equal(s.exists, true);
   assert.equal(s.error, '');
-  assert.equal(s.getSecret(T.fieldSecretKey('todoistToken')), null, 'absent is null, like the API');
-  s.setSecret(T.fieldSecretKey('todoistToken'), 'tok-1');
-  assert.equal(s.getSecret(T.fieldSecretKey('todoistToken')), 'tok-1', 'in memory at once');
+  assert.equal(s.getSecret(T.fieldSecretKey('outlookRefreshToken')), null, 'absent is null, like the API');
+  s.setSecret(T.fieldSecretKey('outlookRefreshToken'), 'tok-1');
+  assert.equal(s.getSecret(T.fieldSecretKey('outlookRefreshToken')), 'tok-1', 'in memory at once');
   assert.deepEqual(a.writes, [], 'not on disk yet');
   await s.settle();
-  assert.equal(a.files[ENV], 'A=1\nOPENAI_API_KEY=sk\nTODOIST_TOKEN=tok-1\n');
+  assert.equal(a.files[ENV], 'A=1\nOPENAI_API_KEY=sk\nOUTLOOK_REFRESH_TOKEN=tok-1\n');
   // Another tool writes a line between two of ours: it survives, because
   // every flush reads the file again before it edits.
-  s.setSecret(T.fieldSecretKey('clickupToken'), 'pk_1');
+  s.setSecret(T.fieldSecretKey('outlookAccessToken'), 'pk_1');
   a.files[ENV] += 'FOREIGN=yes\n';
   await s.settle();
-  assert.equal(a.files[ENV], 'A=1\nOPENAI_API_KEY=sk\nTODOIST_TOKEN=tok-1\nFOREIGN=yes\nCLICKUP_TOKEN=pk_1\n');
+  assert.equal(a.files[ENV], 'A=1\nOPENAI_API_KEY=sk\nOUTLOOK_REFRESH_TOKEN=tok-1\nFOREIGN=yes\nOUTLOOK_ACCESS_TOKEN=pk_1\n');
   // Two writes back to back land in order, and a rewrite of the same value
   // costs no write.
-  s.setSecret(T.fieldSecretKey('todoistToken'), 'tok-2');
-  s.setSecret(T.fieldSecretKey('todoistToken'), 'tok-2');
+  s.setSecret(T.fieldSecretKey('outlookRefreshToken'), 'tok-2');
+  s.setSecret(T.fieldSecretKey('outlookRefreshToken'), 'tok-2');
   await s.settle();
-  assert.equal(T.parseEnvText(a.files[ENV]).TODOIST_TOKEN, 'tok-2');
+  assert.equal(T.parseEnvText(a.files[ENV]).OUTLOOK_REFRESH_TOKEN, 'tok-2');
   assert.equal(a.writes.length, 3, 'three writes changed bytes; the repeat did not');
-  assert.deepEqual(s.listSecrets().sort(), ['A', 'CLICKUP_TOKEN', 'OPENAI_API_KEY', 'TODOIST_TOKEN']);
+  assert.deepEqual(s.listSecrets().sort(), ['A', 'OPENAI_API_KEY', 'OUTLOOK_ACCESS_TOKEN', 'OUTLOOK_REFRESH_TOKEN']);
   // A value with a line break lands on one line.
   s.setSecret(T.fieldSecretKey('imapPassword'), 'ab\ncd');
   await s.settle();
@@ -203,18 +203,18 @@ test('the store: a missing file is empty, is created on the first write, and loa
   assert.equal(s.exists, false);
   assert.equal(s.error, '');
   assert.deepEqual(s.values, {});
-  s.setSecret(T.fieldSecretKey('todoistToken'), 'tok');
+  s.setSecret(T.fieldSecretKey('outlookRefreshToken'), 'tok');
   // load() right behind a write must see the write, never the old disk.
   await s.load();
-  assert.equal(s.getSecret(T.fieldSecretKey('todoistToken')), 'tok');
+  assert.equal(s.getSecret(T.fieldSecretKey('outlookRefreshToken')), 'tok');
   assert.equal(s.exists, true);
-  assert.equal(a.files[ENV], 'TODOIST_TOKEN=tok\n');
+  assert.equal(a.files[ENV], 'OUTLOOK_REFRESH_TOKEN=tok\n');
   // Defaults: a blank path is the default path; a store without an adapter reads as empty and cannot write.
   assert.equal(new T.EnvFileStore(a, '').path, T.DEFAULT_ENV_FILE_PATH);
   const none = new T.EnvFileStore(null, ENV);
   await none.load();
   assert.equal(none.exists, false);
-  none.setSecret(T.fieldSecretKey('todoistToken'), 'x');
+  none.setSecret(T.fieldSecretKey('outlookRefreshToken'), 'x');
   await none.settle();
   assert.match(none.error, /no vault adapter/);
 });
@@ -224,21 +224,21 @@ test('the store: a refused write is an error sentence, never a throw, never the 
   const s = new T.EnvFileStore(a, ENV);
   await s.load();
   a.fail = 'EACCES: permission denied';
-  const failed = s.setSecret(T.fieldSecretKey('todoistToken'), 'tok-secret-value');
-  assert.equal(s.getSecret(T.fieldSecretKey('todoistToken')), 'tok-secret-value', 'memory first, while the write is queued');
+  const failed = s.setSecret(T.fieldSecretKey('outlookRefreshToken'), 'tok-secret-value');
+  assert.equal(s.getSecret(T.fieldSecretKey('outlookRefreshToken')), 'tok-secret-value', 'memory first, while the write is queued');
   assert.equal(await failed, false, 'the write answers for itself: false, never a throw');
   assert.equal(s.error, 'EACCES: permission denied');
   assert.ok(!s.error.includes('tok-secret-value'));
   assert.equal(a.files[ENV], 'A=1\n', 'the file is untouched');
-  assert.equal(s.getSecret(T.fieldSecretKey('todoistToken')), null, 'memory takes it back: the store never claims what the disk refused (Vex P-1)');
+  assert.equal(s.getSecret(T.fieldSecretKey('outlookRefreshToken')), null, 'memory takes it back: the store never claims what the disk refused (Vex P-1)');
   assert.deepEqual(s.listSecrets(), ['A']);
   // A key the disk already had goes back to the disk's value, not to nothing.
   assert.equal(await s.setSecret('a', 'two'), false);
   assert.equal(s.getSecret('a'), '1', 'back to the bytes read just before the failed write');
   a.fail = null;
-  assert.equal(await s.setSecret(T.fieldSecretKey('clickupToken'), 'pk'), true);
+  assert.equal(await s.setSecret(T.fieldSecretKey('outlookAccessToken'), 'pk'), true);
   assert.equal(s.error, '', 'the next successful write clears the error');
-  assert.equal(T.parseEnvText(a.files[ENV]).CLICKUP_TOKEN, 'pk');
+  assert.equal(T.parseEnvText(a.files[ENV]).OUTLOOK_ACCESS_TOKEN, 'pk');
   // Two writes of one key queued together: the first fails, the second
   // lands, and memory ends where the disk ends. Both failing ends at the disk too.
   const realWrite = a.write;
@@ -265,23 +265,22 @@ test('the store: a refused write is an error sentence, never a throw, never the 
 
 test('the vault in env mode reads the file and only the file: no fallback to the store', async () => {
   const storage = new FakeSecretStorage();
-  storage.setSecret(T.fieldSecretKey('todoistToken'), 'in-the-store');
-  const a = fakeAdapter({ [ENV]: 'CLICKUP_TOKEN=pk_env\n' });
+  storage.setSecret(T.fieldSecretKey('outlookRefreshToken'), 'in-the-store');
+  const a = fakeAdapter({ [ENV]: 'OUTLOOK_ACCESS_TOKEN=pk_env\n' });
   const env = await new T.EnvFileStore(a, ENV).load();
   const vault = new T.SecretVault(storage, env);
   assert.equal(vault.mode, 'env-file');
   assert.equal(vault.backend, 'env-file');
   assert.equal(vault.available(), true);
   assert.equal(vault.storage, null, 'the store is not even held');
-  assert.equal(vault.get(T.fieldSecretKey('todoistToken')), '', 'a value only in the store is not read');
-  assert.equal(vault.get(T.fieldSecretKey('clickupToken')), 'pk_env');
-  const s = { todoistToken: '', clickupToken: '', imapHost: 'h', imapUser: 'u', imapPassword: '', calendars: [], secretsInStore: true };
-  assert.equal(T.readSecret(s, vault, 'todoistToken'), '');
+  assert.equal(vault.get(T.fieldSecretKey('outlookRefreshToken')), '', 'a value only in the store is not read');
+  assert.equal(vault.get(T.fieldSecretKey('outlookAccessToken')), 'pk_env');
+  const s = { outlookClientId: 'c', outlookRefreshToken: '', outlookAccessToken: '', imapHost: 'h', imapUser: 'u', imapPassword: '', calendars: [], secretsInStore: true };
+  assert.equal(T.readSecret(s, vault, 'outlookRefreshToken'), '');
   const r = T.withSecrets(s, vault);
-  assert.equal(r.todoistToken, '');
-  assert.equal(r.clickupToken, 'pk_env');
-  assert.equal(T.sourceConfigured(r, 'todoist'), false, 'unconfigured, visibly, rather than quietly served from the other backend');
-  assert.equal(T.sourceConfigured(r, 'clickup'), true);
+  assert.equal(r.outlookRefreshToken, '');
+  assert.equal(r.outlookAccessToken, 'pk_env');
+  assert.equal(T.sourceConfigured(r, 'outlook'), false, 'unconfigured, visibly, rather than quietly served from the other backend');
   // The other two shapes are what they were.
   assert.equal(new T.SecretVault(storage).mode, 'store');
   assert.equal(new T.SecretVault(storage).backend, 'secret-storage');
@@ -291,14 +290,14 @@ test('the vault in env mode reads the file and only the file: no fallback to the
   // in the field; the settled migration moves it, and the file has it
   // before the field is blanked.
   assert.equal(vault.immediate, false);
-  assert.equal(T.writeSecret(s, vault, 'todoistToken', 'tok-env'), false);
-  assert.equal(s.todoistToken, 'tok-env', 'kept in the field until the file has it');
+  assert.equal(T.writeSecret(s, vault, 'outlookRefreshToken', 'tok-env'), false);
+  assert.equal(s.outlookRefreshToken, 'tok-env', 'kept in the field until the file has it');
   await vault.settle();
-  assert.equal('TODOIST_TOKEN' in T.parseEnvText(a.files[ENV]), false, 'a sync set writes nothing on this backend');
-  assert.deepEqual(await T.migrateSecretsSettled(s, vault), { changed: true, moved: ['todoistToken'] });
-  assert.equal(s.todoistToken, '');
-  assert.equal(T.parseEnvText(a.files[ENV]).TODOIST_TOKEN, 'tok-env');
-  assert.equal(storage.getSecret(T.fieldSecretKey('todoistToken')), 'in-the-store', 'the store is never written in env mode');
+  assert.equal('OUTLOOK_REFRESH_TOKEN' in T.parseEnvText(a.files[ENV]), false, 'a sync set writes nothing on this backend');
+  assert.deepEqual(await T.migrateSecretsSettled(s, vault), { changed: true, moved: ['outlookRefreshToken'] });
+  assert.equal(s.outlookRefreshToken, '');
+  assert.equal(T.parseEnvText(a.files[ENV]).OUTLOOK_REFRESH_TOKEN, 'tok-env');
+  assert.equal(storage.getSecret(T.fieldSecretKey('outlookRefreshToken')), 'in-the-store', 'the store is never written in env mode');
   assert.equal(new T.SecretVault(storage).immediate, true);
   await new T.SecretVault(storage).settle();
 });
@@ -307,21 +306,21 @@ test('the migration moves a plaintext data.json value into the env file, once', 
   const a = fakeAdapter({ [ENV]: '# keys\n' });
   const env = await new T.EnvFileStore(a, ENV).load();
   const vault = new T.SecretVault(null, env);
-  const s = { todoistToken: ' tok-plain ', clickupToken: '', calendars: [{ id: 'cal-1', name: 'Work', url: 'https://x/private-abc/basic.ics', color: 1, enabled: true, kind: 'ics' }] };
+  const s = { outlookRefreshToken: ' tok-plain ', outlookAccessToken: '', calendars: [{ id: 'cal-1', name: 'Work', url: 'https://x/private-abc/basic.ics', color: 1, enabled: true, kind: 'ics' }] };
   // The synchronous migration (adoptSettings at load) moves nothing on this
   // backend: it cannot know whether the file took the value.
   assert.deepEqual(T.migrateSecrets(s, vault), { changed: false, moved: [] });
-  assert.equal(s.todoistToken, ' tok-plain ', 'untouched');
+  assert.equal(s.outlookRefreshToken, ' tok-plain ', 'untouched');
   assert.equal(s.calendars[0].url, 'https://x/private-abc/basic.ics');
   assert.equal(s.secretsInStore, undefined);
   assert.deepEqual(a.writes, []);
   // The settled one (persistSettings) moves each value once its line is on disk.
   const r = await T.migrateSecretsSettled(s, vault);
-  assert.deepEqual(r, { changed: true, moved: ['todoistToken', 'calendar:cal-1'] });
-  assert.equal(s.todoistToken, '');
+  assert.deepEqual(r, { changed: true, moved: ['outlookRefreshToken', 'calendar:cal-1'] });
+  assert.equal(s.outlookRefreshToken, '');
   assert.equal(s.calendars[0].url, '');
   assert.equal(s.secretsInStore, true);
-  assert.equal(a.files[ENV], '# keys\nTODOIST_TOKEN=tok-plain\nPLANNER_CALENDAR_CAL_1=https://x/private-abc/basic.ics\n');
+  assert.equal(a.files[ENV], '# keys\nOUTLOOK_REFRESH_TOKEN=tok-plain\nPLANNER_CALENDAR_CAL_1=https://x/private-abc/basic.ics\n');
   const json = JSON.stringify(s);
   for (const n of ['tok-plain', 'private-abc']) assert.ok(!json.includes(n), `data.json still carries: ${n}`);
   assert.deepEqual(await T.migrateSecretsSettled(s, vault), { changed: false, moved: [] });
@@ -329,10 +328,10 @@ test('the migration moves a plaintext data.json value into the env file, once', 
   assert.equal(a.writes.length, 2, 'a second run writes nothing');
   // On the store the settled migration is the sync one: same answer, no await needed inside.
   const storage = new FakeSecretStorage();
-  const ks = { todoistToken: 'tok-store', calendars: [] };
-  assert.deepEqual(await T.migrateSecretsSettled(ks, new T.SecretVault(storage)), { changed: true, moved: ['todoistToken'] });
-  assert.equal(storage.getSecret(T.fieldSecretKey('todoistToken')), 'tok-store');
-  assert.deepEqual(await T.migrateSecretsSettled({ todoistToken: 'x' }, new T.SecretVault(null)), { changed: false, moved: [] }, 'no backend, nothing moves');
+  const ks = { outlookRefreshToken: 'tok-store', calendars: [] };
+  assert.deepEqual(await T.migrateSecretsSettled(ks, new T.SecretVault(storage)), { changed: true, moved: ['outlookRefreshToken'] });
+  assert.equal(storage.getSecret(T.fieldSecretKey('outlookRefreshToken')), 'tok-store');
+  assert.deepEqual(await T.migrateSecretsSettled({ outlookRefreshToken: 'x' }, new T.SecretVault(null)), { changed: false, moved: [] }, 'no backend, nothing moves');
   // adoptSettings carries the two settings through untouched and lays the defaults under them.
   const adopted = T.adoptSettings({ secretsBackend: 'env-file', envFilePath: 'x/.env' }, new T.SecretVault(null));
   assert.equal(adopted.settings.secretsBackend, 'env-file');
@@ -343,48 +342,48 @@ test('the migration moves a plaintext data.json value into the env file, once', 
 });
 
 test('data.json seen as a store, and where each key is present', () => {
-  const s = { todoistToken: 'tok', clickupToken: '', calendars: [{ id: 'cal-1', url: 'https://feed' }, { id: 'outlook-graph', kind: 'graph', url: '' }] };
+  const s = { outlookRefreshToken: 'tok', outlookAccessToken: '', calendars: [{ id: 'cal-1', url: 'https://feed' }, { id: 'outlook-graph', kind: 'graph', url: '' }] };
   const d = T.dataJsonStore(s);
-  assert.equal(d.getSecret(T.fieldSecretKey('todoistToken')), 'tok');
-  assert.equal(d.getSecret(T.fieldSecretKey('clickupToken')), '');
+  assert.equal(d.getSecret(T.fieldSecretKey('outlookRefreshToken')), 'tok');
+  assert.equal(d.getSecret(T.fieldSecretKey('outlookAccessToken')), '');
   assert.equal(d.getSecret(T.calendarSecretKey('cal-1')), 'https://feed');
   assert.equal(d.getSecret('icor-for-life-planner-nope'), null);
   assert.throws(() => d.setSecret('icor-for-life-planner-nope', 'x'), /unknown secret/);
-  d.setSecret(T.fieldSecretKey('todoistToken'), ' new ');
-  assert.equal(s.todoistToken, 'new', 'written in place, trimmed');
+  d.setSecret(T.fieldSecretKey('outlookRefreshToken'), ' new ');
+  assert.equal(s.outlookRefreshToken, 'new', 'written in place, trimmed');
   d.setSecret(T.calendarSecretKey('cal-1'), '');
   assert.equal(s.calendars[0].url, '', 'the entry, not a copy');
   const storage = new FakeSecretStorage();
-  storage.setSecret(T.fieldSecretKey('todoistToken'), 'store-copy');
+  storage.setSecret(T.fieldSecretKey('outlookRefreshToken'), 'store-copy');
   const env = new T.EnvFileStore(null, ENV);
-  env.values = { TODOIST_TOKEN: 'env-copy', CLICKUP_TOKEN: '' };
+  env.values = { OUTLOOK_REFRESH_TOKEN: 'env-copy', OUTLOOK_ACCESS_TOKEN: '' };
   const holders = { 'secret-storage': storage, 'env-file': env, 'data-json': d };
-  assert.deepEqual(T.secretPresence(T.fieldSecretKey('todoistToken'), holders), ['secret-storage', 'env-file', 'data-json']);
-  assert.deepEqual(T.secretPresence(T.fieldSecretKey('clickupToken'), holders), []);
-  assert.deepEqual(T.secretPresence(T.fieldSecretKey('todoistToken'), { 'secret-storage': null, 'env-file': env }), ['env-file'], 'a missing backend is skipped');
+  assert.deepEqual(T.secretPresence(T.fieldSecretKey('outlookRefreshToken'), holders), ['secret-storage', 'env-file', 'data-json']);
+  assert.deepEqual(T.secretPresence(T.fieldSecretKey('outlookAccessToken'), holders), []);
+  assert.deepEqual(T.secretPresence(T.fieldSecretKey('outlookRefreshToken'), { 'secret-storage': null, 'env-file': env }), ['env-file'], 'a missing backend is skipped');
   const throwing = { getSecret() { throw new Error('locked'); } };
   assert.deepEqual(T.secretPresence('x', { 'secret-storage': throwing }), [], 'a throwing backend counts as empty');
 });
 
 test('a move copies into the target and blanks the source only once the target holds it', async () => {
-  const id = T.fieldSecretKey('todoistToken');
+  const id = T.fieldSecretKey('outlookRefreshToken');
   // store -> env file
   const storage = new FakeSecretStorage();
   storage.setSecret(id, 'tok');
   const a = fakeAdapter({ [ENV]: '' });
   const env = await new T.EnvFileStore(a, ENV).load();
   assert.equal(await T.moveSecret(id, storage, env), true);
-  assert.equal(a.files[ENV], 'TODOIST_TOKEN=tok\n', 'on disk before the source is blanked');
+  assert.equal(a.files[ENV], 'OUTLOOK_REFRESH_TOKEN=tok\n', 'on disk before the source is blanked');
   assert.equal(storage.getSecret(id), '', 'the source is cleared (the API has no delete)');
   // env file -> store
   assert.equal(await T.moveSecret(id, env, storage), true);
   assert.equal(storage.getSecret(id), 'tok');
-  assert.equal(a.files[ENV], 'TODOIST_TOKEN=\n', 'the file keeps the slot, empty');
+  assert.equal(a.files[ENV], 'OUTLOOK_REFRESH_TOKEN=\n', 'the file keeps the slot, empty');
   // data.json -> env file
-  const s = { todoistToken: 'plain' };
+  const s = { outlookRefreshToken: 'plain' };
   assert.equal(await T.moveSecret(id, T.dataJsonStore(s), env), true);
-  assert.equal(s.todoistToken, '');
-  assert.equal(T.parseEnvText(a.files[ENV]).TODOIST_TOKEN, 'plain');
+  assert.equal(s.outlookRefreshToken, '');
+  assert.equal(T.parseEnvText(a.files[ENV]).OUTLOOK_REFRESH_TOKEN, 'plain');
   // A target that cannot write: the source is untouched, the answer is false.
   const b = fakeAdapter({ [ENV]: '' });
   const broken = await new T.EnvFileStore(b, ENV).load();
@@ -426,19 +425,19 @@ test('the settings: backend and path normalisers', () => {
   assert.equal(T.secretsBackendLabel('other'), 'this plugin\'s data.json');
 });
 
-test('the key list: the five credentials by name, every pasted calendar, never the Outlook calendar', () => {
+test('the key list: the three credentials by name, every pasted calendar, never the Outlook calendar', () => {
   const s = { calendars: [
     { id: 'cal-1', name: 'Work', url: '', color: 1, enabled: true, kind: 'ics' },
     { id: 'outlook-graph', name: 'Outlook', url: '', color: 2, enabled: true, kind: 'graph' },
     { id: 'cal-3', name: '', url: '', color: 3, enabled: false, kind: 'ics' },
   ] };
   const slots = T.secretSlots(s);
-  assert.deepEqual(slots.map((x) => x.envKey), ['TODOIST_TOKEN', 'CLICKUP_TOKEN', 'IMAP_PASSWORD', 'OUTLOOK_REFRESH_TOKEN', 'OUTLOOK_ACCESS_TOKEN', 'PLANNER_CALENDAR_CAL_1', 'PLANNER_CALENDAR_CAL_3']);
-  assert.deepEqual(slots.map((x) => x.label), ['Todoist API token', 'ClickUp API token', 'Mailbox app password', 'Outlook refresh token', 'Outlook access token', 'Calendar address: Work', 'Calendar address: Calendar 3']);
-  assert.deepEqual(slots[4].ids, ['outlook-access-token', 'outlook-expires-at', 'outlook-account'].map((x) => `icor-for-life-planner-${x}`), 'the expiry and the account name travel with the access token');
-  assert.deepEqual(slots[0].ids, [T.fieldSecretKey('todoistToken')]);
-  assert.equal(T.secretSlots({}).length, 5);
-  assert.equal(T.secretSlots(null).length, 5);
+  assert.deepEqual(slots.map((x) => x.envKey), ['IMAP_PASSWORD', 'OUTLOOK_REFRESH_TOKEN', 'OUTLOOK_ACCESS_TOKEN', 'PLANNER_CALENDAR_CAL_1', 'PLANNER_CALENDAR_CAL_3']);
+  assert.deepEqual(slots.map((x) => x.label), ['Mailbox app password', 'Outlook refresh token', 'Outlook access token', 'Calendar address: Work', 'Calendar address: Calendar 3']);
+  assert.deepEqual(slots[2].ids, ['outlook-access-token', 'outlook-expires-at', 'outlook-account'].map((x) => `icor-for-life-planner-${x}`), 'the expiry and the account name travel with the access token');
+  assert.deepEqual(slots[1].ids, [T.fieldSecretKey('outlookRefreshToken')]);
+  assert.equal(T.secretSlots({}).length, 3);
+  assert.equal(T.secretSlots(null).length, 3);
   // Status sentences.
   assert.equal(T.secretStatusText([], 'env-file'), 'Not set.');
   assert.equal(T.secretStatusText(['env-file'], 'env-file'), 'Stored in the env file.');
@@ -481,7 +480,7 @@ test('source scan: the settings tab offers the two backends, the path, and a Mov
   assert.match(tab, /\.setName\('Move every key'\)/);
   assert.match(tab, /setDesc\(secretsNoteText\(secrets\.mode, this\.plugin\.settings\.secretsInStore === true, this\.plugin\.settings\.envFilePath\)\)/);
   // Every token row says where the value goes.
-  assert.equal((tab.match(/\$\{storedIn\}`\)/g) || []).length, 3, 'Todoist, ClickUp, the app password');
+  assert.equal((tab.match(/\$\{storedIn\}`\)/g) || []).length, 1, 'the app password (Todoist and ClickUp removed)');
   assert.match(tab, /const storedIn = ` Stored in \$\{secretsBackendLabel\(secrets\.backend\)\}\.`;/);
   // The switch itself moves nothing: no move call inside setSecretsBackend.
   const sw = code.slice(code.indexOf('async setSecretsBackend('), code.indexOf('async setEnvFilePath('));
@@ -554,20 +553,20 @@ test('the shipped files: README section, CHANGELOG line, the three version files
  * keeps the value at every layer, up to the plugin's own persistSettings.
  */
 test('P-1 gate: on the env backend no synchronous path blanks data.json, and a failed write leaves the value where it was', async () => {
-  const id = T.fieldSecretKey('todoistToken');
+  const id = T.fieldSecretKey('outlookRefreshToken');
   const a = fakeAdapter({ [ENV]: 'A=1\n' });
   const env = await new T.EnvFileStore(a, ENV).load();
   const vault = new T.SecretVault(null, env);
   assert.equal(vault.immediate, false);
   a.fail = 'EACCES: permission denied';
   const feed = { id: 'cal-1', name: 'Work', url: '', color: 1, enabled: true, kind: 'ics' };
-  const s = { todoistToken: '', clickupToken: 'pk_plain', calendars: [feed] };
+  const s = { outlookRefreshToken: '', outlookAccessToken: 'pk_plain', calendars: [feed] };
   // The sync paths: none claims, none writes, none blanks.
   assert.equal(vault.set(id, 'tok-typed'), false, 'a sync set cannot know, so it does not claim');
-  assert.equal(T.writeSecret(s, vault, 'todoistToken', 'tok-typed'), false);
-  assert.equal(s.todoistToken, 'tok-typed', 'the keystroke keeps the value in the field');
+  assert.equal(T.writeSecret(s, vault, 'outlookRefreshToken', 'tok-typed'), false);
+  assert.equal(s.outlookRefreshToken, 'tok-typed', 'the keystroke keeps the value in the field');
   assert.deepEqual(T.migrateSecrets(s, vault), { changed: false, moved: [] }, 'the sync migration moves nothing on this backend');
-  assert.equal(s.clickupToken, 'pk_plain');
+  assert.equal(s.outlookAccessToken, 'pk_plain');
   assert.equal(T.setFeedUrl(feed, 'https://x/private-abc/basic.ics', vault), false);
   assert.equal(feed.url, 'https://x/private-abc/basic.ics');
   await vault.settle();
@@ -577,39 +576,39 @@ test('P-1 gate: on the env backend no synchronous path blanks data.json, and a f
   // error is the adapter's sentence without a value, nothing on disk, and
   // memory does not claim it either. The value is still the one in use.
   assert.deepEqual(await T.migrateSecretsSettled(s, vault), { changed: false, moved: [] });
-  assert.equal(s.todoistToken, 'tok-typed');
-  assert.equal(s.clickupToken, 'pk_plain');
+  assert.equal(s.outlookRefreshToken, 'tok-typed');
+  assert.equal(s.outlookAccessToken, 'pk_plain');
   assert.equal(feed.url, 'https://x/private-abc/basic.ics');
   assert.equal(s.secretsInStore, undefined);
   assert.equal(env.error, 'EACCES: permission denied');
   assert.ok(!env.error.includes('tok-typed'));
   assert.equal(a.files[ENV], 'A=1\n');
   assert.equal(env.getSecret(id), null, 'memory does not claim what the disk refused');
-  assert.equal(T.readSecret(s, vault, 'todoistToken'), 'tok-typed', 'and the value is still in use');
-  assert.equal(T.withSecrets(s, vault).clickupToken, 'pk_plain');
+  assert.equal(T.readSecret(s, vault, 'outlookRefreshToken'), 'tok-typed', 'and the value is still in use');
+  assert.equal(T.withSecrets(s, vault).outlookAccessToken, 'pk_plain');
   // put() is the honest form of set(): false on this failure, true once the disk has it.
   assert.equal(await vault.put(id, 'tok-typed'), false);
   a.fail = null;
   assert.equal(await vault.put(id, 'tok-typed'), true);
-  assert.equal(T.parseEnvText(a.files[ENV]).TODOIST_TOKEN, 'tok-typed');
+  assert.equal(T.parseEnvText(a.files[ENV]).OUTLOOK_REFRESH_TOKEN, 'tok-typed');
   // The adapter recovered: the next settled migration moves the rest,
   // blanks each field, and the file has every line.
-  assert.deepEqual(await T.migrateSecretsSettled(s, vault), { changed: true, moved: ['todoistToken', 'clickupToken', 'calendar:cal-1'] });
-  assert.equal(s.todoistToken, '');
-  assert.equal(s.clickupToken, '');
+  assert.deepEqual(await T.migrateSecretsSettled(s, vault), { changed: true, moved: ['outlookRefreshToken', 'outlookAccessToken', 'calendar:cal-1'] });
+  assert.equal(s.outlookRefreshToken, '');
+  assert.equal(s.outlookAccessToken, '');
   assert.equal(feed.url, '');
   assert.equal(s.secretsInStore, true);
-  assert.deepEqual(T.parseEnvText(a.files[ENV]), { A: '1', TODOIST_TOKEN: 'tok-typed', CLICKUP_TOKEN: 'pk_plain', PLANNER_CALENDAR_CAL_1: 'https://x/private-abc/basic.ics' });
+  assert.deepEqual(T.parseEnvText(a.files[ENV]), { A: '1', OUTLOOK_REFRESH_TOKEN: 'tok-typed', OUTLOOK_ACCESS_TOKEN: 'pk_plain', PLANNER_CALENDAR_CAL_1: 'https://x/private-abc/basic.ics' });
   // A clear still goes through synchronously: nothing is blanked on its answer, and a failed clear leaves an old line, not a lost key.
-  assert.equal(T.writeSecret(s, vault, 'clickupToken', ''), true);
+  assert.equal(T.writeSecret(s, vault, 'outlookAccessToken', ''), true);
   await vault.settle();
-  assert.equal(T.parseEnvText(a.files[ENV]).CLICKUP_TOKEN, '');
+  assert.equal(T.parseEnvText(a.files[ENV]).OUTLOOK_ACCESS_TOKEN, '');
   // On the store, set() is still the immediate answer it always was.
   const storage = new FakeSecretStorage();
   const sv = new T.SecretVault(storage);
-  const ks = { todoistToken: '' };
-  assert.equal(T.writeSecret(ks, sv, 'todoistToken', 'tok-store'), true);
-  assert.equal(ks.todoistToken, '');
+  const ks = { outlookRefreshToken: '' };
+  assert.equal(T.writeSecret(ks, sv, 'outlookRefreshToken', 'tok-store'), true);
+  assert.equal(ks.outlookRefreshToken, '');
   assert.equal(storage.getSecret(id), 'tok-store');
 });
 
@@ -622,41 +621,41 @@ test('P-1 gate: persistSettings with a throwing adapter writes the value into da
   await p.envStore.load();
   p.secrets = p.vaultFor('env-file');
   assert.equal(p.secrets.mode, 'env-file');
-  p.settings = Object.assign({}, T.DEFAULT_SETTINGS, { secretsBackend: 'env-file', envFilePath: ENV, todoistToken: 'tok-live' });
+  p.settings = Object.assign({}, T.DEFAULT_SETTINGS, { secretsBackend: 'env-file', envFilePath: ENV, outlookRefreshToken: 'tok-live' });
   const saved = [];
   p.saveData = async (s) => { saved.push(JSON.parse(JSON.stringify(s))); };
   a.fail = 'EACCES: permission denied';
   await p.persistSettings();
   assert.equal(saved.length, 1);
-  assert.equal(saved[0].todoistToken, 'tok-live', 'data.json keeps the value when the env write fails');
+  assert.equal(saved[0].outlookRefreshToken, 'tok-live', 'data.json keeps the value when the env write fails');
   assert.equal(saved[0].secretsInStore, false);
-  assert.equal(p.settings.todoistToken, 'tok-live');
+  assert.equal(p.settings.outlookRefreshToken, 'tok-live');
   assert.equal(a.files[ENV], '');
   assert.equal(p.envStore.error, 'EACCES: permission denied');
-  assert.equal(p.withSecrets().todoistToken, 'tok-live', 'the sync still has a token');
+  assert.equal(p.withSecrets().outlookRefreshToken, 'tok-live', 'the sync still has a token');
   a.fail = null;
   await p.persistSettings();
   assert.equal(saved.length, 2);
-  assert.equal(saved[1].todoistToken, '', 'blanked once the line is on disk');
+  assert.equal(saved[1].outlookRefreshToken, '', 'blanked once the line is on disk');
   assert.equal(saved[1].secretsInStore, true);
-  assert.equal(T.parseEnvText(a.files[ENV]).TODOIST_TOKEN, 'tok-live');
+  assert.equal(T.parseEnvText(a.files[ENV]).OUTLOOK_REFRESH_TOKEN, 'tok-live');
   assert.equal(p.envStore.error, '');
-  assert.equal(p.withSecrets().todoistToken, 'tok-live', 'now read from the file');
+  assert.equal(p.withSecrets().outlookRefreshToken, 'tok-live', 'now read from the file');
   // At load, adoptSettings leaves the value in place (the sync half cannot
   // move it) and reports the pending move, so onload writes back once and
   // that write-back is the settled one.
   // (calendars given as [] so the calendar migration has nothing to add and `changed` speaks for the secrets alone.)
-  const adopted = T.adoptSettings({ secretsBackend: 'env-file', calendars: [], todoistToken: 'x' }, p.secrets);
+  const adopted = T.adoptSettings({ secretsBackend: 'env-file', calendars: [], outlookRefreshToken: 'x' }, p.secrets);
   assert.equal(adopted.pending, true);
   assert.equal(adopted.changed, true);
   assert.deepEqual(adopted.moved, []);
-  assert.equal(adopted.settings.todoistToken, 'x', 'not blanked by the sync half');
+  assert.equal(adopted.settings.outlookRefreshToken, 'x', 'not blanked by the sync half');
   const feedOnly = T.adoptSettings({ secretsBackend: 'env-file', calendars: [{ id: 'c', url: 'https://feed', kind: 'ics' }] }, p.secrets);
   assert.equal(feedOnly.pending, true);
   assert.equal(feedOnly.changed, true);
   assert.equal(T.adoptSettings({ secretsBackend: 'env-file', calendars: [] }, p.secrets).pending, false);
   assert.equal(T.adoptSettings({ secretsBackend: 'env-file', calendars: [] }, p.secrets).changed, false, 'nothing to move, nothing to write back');
-  assert.equal(T.adoptSettings({ todoistToken: 'x', calendars: [] }, new T.SecretVault(new FakeSecretStorage())).pending, false, 'the store moved it on the spot');
+  assert.equal(T.adoptSettings({ outlookRefreshToken: 'x', calendars: [] }, new T.SecretVault(new FakeSecretStorage())).pending, false, 'the store moved it on the spot');
   assert.equal(T.settingsHoldSecrets({ calendars: [{ id: 'c', url: ' ' }] }), false);
   assert.equal(T.settingsHoldSecrets(null), false);
 });

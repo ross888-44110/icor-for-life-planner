@@ -2,8 +2,7 @@
 
 **Plan your week once, in one place.**
 
-Your tasks are in Todoist, in ClickUp, in starred emails and in four
-calendars. Planning a week means re-reading all of them and holding the
+Your tasks are in starred and flagged emails and in four calendars. Planning a week means re-reading all of them and holding the
 answer in your head. This brings them into one board: drag a card onto a
 morning or an afternoon, and that part of the week is decided.
 
@@ -30,7 +29,8 @@ Connect sources when you want them, one at a time, from the settings page.
 
 ## What you can connect
 
-**Tasks.** Todoist and ClickUp.
+**Tasks.** Add them by hand in the tray. (This build has Todoist and ClickUp
+removed; flagged email is the synced task source.)
 
 **Email.** Starred or flagged mail becomes a task. Gmail, iCloud and Fastmail
 have one-click presets and ask for an app password, never your account
@@ -50,9 +50,6 @@ Tasks from a connected source are a mirror of that source.
 
 - **Complete here and it completes there.** That is the "Complete on source"
   switch, and it is off until you turn it on.
-- **Edit here and it syncs there.** Title, due date, priority and the note
-  body go back to Todoist and ClickUp, behind the "Push edits to source"
-  switch.
 - **Changed there, changed here.** Every sync pulls what changed at the
   source. If the same thing changed on both sides, the source wins.
 - **Deleted there, it disappears here.** The note moves to Obsidian's trash,
@@ -114,7 +111,7 @@ Keys are held in Obsidian's own keychain, outside your notes.
 note in `02 Planner/`. You can read and edit them without this plugin.
 
 **The services you connect, and only those.** With a key configured it talks
-to Todoist, ClickUp, your own IMAP host, the iCal addresses you paste, and
+to your own IMAP host, the iCal addresses you paste, and
 Microsoft's sign-in if you use Outlook. Nothing passes through myICOR: your
 Microsoft registration is yours, and so are the tokens.
 

@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
 const T = require('./harness.cjs');
 
 const COLD = {};
-const WARM = { todoistToken: 'abc', clickupToken: 'pk_1', imapHost: 'imap.gmail.com', imapUser: 'a@b.c', imapPassword: 'x', icsUrl: 'https://example.com/x.ics' };
+const WARM = { outlookClientId: 'c', outlookRefreshToken: 'r', imapHost: 'imap.gmail.com', imapUser: 'a@b.c', imapPassword: 'x', icsUrl: 'https://example.com/x.ics' };
 const okStatus = { ok: true, reason: null, message: null, count: 0, at: 'now' };
 
 test('THE BUG: a fresh vault with no keys never says "waiting for the first sync"', () => {
@@ -32,25 +32,25 @@ test('configured but never synced: waiting IS honest', () => {
 });
 
 test('configured, synced healthy, genuinely zero items: says zero, not waiting', () => {
-  const st = T.trayEmptyState('todoist', true, okStatus, 0);
+  const st = T.trayEmptyState('outlook', true, okStatus, 0);
   assert.equal(st.kind, 'empty');
   assert.equal(st.text, T.TRAY_COPY.empty);
 });
 
 test('items present: the tray says nothing at all', () => {
-  assert.equal(T.trayEmptyState('todoist', true, okStatus, 3), null);
-  assert.equal(T.trayEmptyState('todoist', true, undefined, 3), null);
+  assert.equal(T.trayEmptyState('outlook', true, okStatus, 3), null);
+  assert.equal(T.trayEmptyState('outlook', true, undefined, 3), null);
 });
 
 test('a failed fetch reports the failure, even with stale cards on screen', () => {
-  const st = T.trayEmptyState('clickup', true, { ok: false, reason: 'unreachable', message: 'ClickUp is unreachable.' }, 4);
+  const st = T.trayEmptyState('email', true, { ok: false, reason: 'unreachable', message: 'Email is unreachable.' }, 4);
   assert.equal(st.kind, 'error');
-  assert.equal(st.text, 'ClickUp is unreachable.');
+  assert.equal(st.text, 'Email is unreachable.');
 });
 
 test('a deleted key beats a stale ok status from earlier in the session', () => {
   // The user synced, then cleared the token. syncStatus still says ok.
-  const st = T.trayEmptyState('todoist', T.sourceConfigured(COLD, 'todoist'), okStatus, 0);
+  const st = T.trayEmptyState('outlook', T.sourceConfigured(COLD, 'outlook'), okStatus, 0);
   assert.equal(st.kind, 'unconfigured');
 });
 
@@ -63,9 +63,9 @@ test('manual is never unconfigured and never waiting', () => {
 });
 
 test('sourceConfigured reads every credential the connectors read', () => {
-  assert.equal(T.sourceConfigured({ todoistToken: '   ' }, 'todoist'), false, 'whitespace is not a token');
-  assert.equal(T.sourceConfigured({ todoistToken: ' x ' }, 'todoist'), true);
-  assert.equal(T.sourceConfigured({ clickupToken: 'pk_1' }, 'clickup'), true);
+  assert.equal(T.sourceConfigured({ outlookClientId: 'c', outlookRefreshToken: '   ' }, 'outlook'), false, 'whitespace is not a token');
+  assert.equal(T.sourceConfigured({ outlookClientId: 'c', outlookRefreshToken: ' x ' }, 'outlook'), true);
+  assert.equal(T.sourceConfigured({ todoistToken: 'x' }, 'todoist'), false, 'Todoist was removed');
   // email needs all three, exactly like emailFetchStarred's guard
   assert.equal(T.sourceConfigured({ imapHost: 'h', imapUser: 'u' }, 'email'), false);
   assert.equal(T.sourceConfigured({ imapHost: 'h', imapUser: 'u', imapPassword: 'p' }, 'email'), true);
@@ -77,7 +77,6 @@ test('the connectors agree with sourceConfigured about what "not connected" mean
   // The no-token guard inside each connector is the other half of this rule.
   // If they ever disagree the tray claims one thing and the fetch does another.
   const fetchers = {
-    todoist: T.todoistFetchOpen, clickup: T.clickupFetchOpen,
     email: T.emailFetchStarred, calendar: T.calendarFetchDefs, outlook: T.outlookFetchOpen,
   };
   for (const [source, fn] of Object.entries(fetchers)) {
@@ -94,10 +93,10 @@ test('trayConnectionState leads with one CTA only when every task source is cold
   assert.deepEqual(cold.unconfigured, T.SYNCED_SOURCES);
   assert.equal(cold.calendar, false);
 
-  const oneWarm = T.trayConnectionState({ todoistToken: 'abc' });
+  const oneWarm = T.trayConnectionState({ outlookClientId: 'c', outlookRefreshToken: 'r' });
   assert.equal(oneWarm.allCold, false);
-  assert.deepEqual(oneWarm.configured, ['todoist']);
-  assert.deepEqual(oneWarm.unconfigured, ['clickup', 'email', 'outlook']);
+  assert.deepEqual(oneWarm.configured, ['outlook']);
+  assert.deepEqual(oneWarm.unconfigured, ['email']);
 
   // A calendar-only setup still leaves the task tray with nothing to show,
   // so it still earns the lead block.
@@ -112,7 +111,7 @@ test('the copy never uses an em dash or an en dash', () => {
   const strings = [
     T.TRAY_COPY.lead, T.TRAY_COPY.leadAction, T.TRAY_COPY.connectAction,
     T.TRAY_COPY.unsynced, T.TRAY_COPY.empty, T.TRAY_COPY.manualEmpty,
-    T.TRAY_COPY.errorFallback, T.TRAY_COPY.unconfigured('todoist'),
+    T.TRAY_COPY.errorFallback, T.TRAY_COPY.unconfigured('outlook'),
   ];
   for (const s of strings) assert.ok(!/[–—]/.test(s), `dash in: ${s}`);
 });
@@ -167,14 +166,14 @@ test('a genuinely never-configured vault (no secrets anywhere) keeps the plain "
 });
 
 test('omitting secretsElsewhere entirely is the same as false (backward compatible default)', () => {
-  const withArg = T.trayEmptyState('todoist', false, undefined, 0, undefined, false);
-  const withoutArg = T.trayEmptyState('todoist', false, undefined, 0);
+  const withArg = T.trayEmptyState('outlook', false, undefined, 0, undefined, false);
+  const withoutArg = T.trayEmptyState('outlook', false, undefined, 0);
   assert.deepEqual(withoutArg, withArg);
   assert.equal(withoutArg.kind, 'unconfigured');
 });
 
 test('secretsElsewhere is irrelevant once this device IS configured -- no device prompt on a healthy device', () => {
-  const st = T.trayEmptyState('todoist', true, okStatus, 0, undefined, true);
+  const st = T.trayEmptyState('outlook', true, okStatus, 0, undefined, true);
   assert.notEqual(st.kind, 'unconfigured-device');
   assert.equal(st.kind, 'empty');
 });

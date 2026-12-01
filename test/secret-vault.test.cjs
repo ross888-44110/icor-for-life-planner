@@ -49,12 +49,13 @@ class FakeSecretStorage {
 
 const GOOGLE = 'https://calendar.google.com/calendar/ical/tom%40example.com/private-0123456789abcdef/basic.ics';
 const ICLOUD = 'webcal://p12-caldav.icloud.com/published/2/abcdefghijklmnop';
-const NEEDLES = ['tok-todoist-1', 'pk_clickup_2', 'app-pass-3', GOOGLE, ICLOUD, 'private-0123456789abcdef', 'icloud.com', 'calendar.google.com'];
+const NEEDLES = ['tok-refresh-1', 'tok-access-2', 'app-pass-3', GOOGLE, ICLOUD, 'private-0123456789abcdef', 'icloud.com', 'calendar.google.com'];
 
 function loaded() {
   return {
-    todoistToken: ' tok-todoist-1 ',
-    clickupToken: 'pk_clickup_2',
+    outlookClientId: 'client-id',
+    outlookRefreshToken: ' tok-refresh-1 ',
+    outlookAccessToken: 'tok-access-2',
     imapHost: 'imap.gmail.com', imapUser: 'a@b.c', imapPassword: 'app-pass-3',
     icsUrl: GOOGLE,
     calendars: [
@@ -63,7 +64,7 @@ function loaded() {
       { id: 'cal-off', name: 'Off', url: '', color: 1, enabled: true, kind: 'ics' },
     ],
     plannerFolder: '02 Planner',
-    _shadow: { 'todoist:1': { due: null } },
+    _shadow: { 'outlook:1': { due: null } },
   };
 }
 
@@ -92,7 +93,7 @@ test('every key is prefixed and inside the alphabet the API accepts', () => {
   const ok = /^icor-for-life-planner-[a-z0-9-]+$/;
   assert.equal(T.SECRET_KEY_PREFIX, 'icor-for-life-planner-', 'a dash, not a colon: the id rule forbids the colon');
   for (const field of Object.keys(T.SECRET_FIELDS)) assert.match(T.fieldSecretKey(field), ok, field);
-  assert.equal(T.fieldSecretKey('todoistToken'), 'icor-for-life-planner-todoist-token');
+  assert.equal(T.fieldSecretKey('outlookRefreshToken'), 'icor-for-life-planner-outlook-refresh-token');
   assert.equal(T.fieldSecretKey('imapPassword'), 'icor-for-life-planner-imap-password');
   assert.ok('outlookRefreshToken' in T.SECRET_FIELDS, 'the Outlook refresh token has its slot reserved');
   assert.throws(() => T.fieldSecretKey('imapUser'), /not a secret field/, 'a non-secret field has no key');
@@ -111,17 +112,17 @@ test('the migration moves each secret once, blanks its field, drops icsUrl, sets
   const s = loaded();
   const r = T.migrateSecrets(s, vault);
   assert.equal(r.changed, true);
-  assert.deepEqual(r.moved, ['todoistToken', 'clickupToken', 'imapPassword', 'calendar:cal-work', 'calendar:cal-2']);
-  assert.equal(s.todoistToken, '');
-  assert.equal(s.clickupToken, '');
+  assert.deepEqual(r.moved, ['imapPassword', 'outlookRefreshToken', 'outlookAccessToken', 'calendar:cal-work', 'calendar:cal-2']);
+  assert.equal(s.outlookRefreshToken, '');
+  assert.equal(s.outlookAccessToken, '');
   assert.equal(s.imapPassword, '');
   assert.equal(s.imapUser, 'a@b.c', 'the address is not a secret and stays');
   assert.equal(s.imapHost, 'imap.gmail.com');
   assert.equal('icsUrl' in s, false, 'the stale single-URL key is gone');
   assert.equal(s.secretsInStore, true);
   assert.deepEqual(s.calendars.map((f) => [f.id, f.url]), [['cal-work', ''], ['cal-2', ''], ['cal-off', '']]);
-  assert.equal(storage.getSecret('icor-for-life-planner-todoist-token'), 'tok-todoist-1', 'trimmed on the way in');
-  assert.equal(storage.getSecret('icor-for-life-planner-clickup-token'), 'pk_clickup_2');
+  assert.equal(storage.getSecret('icor-for-life-planner-outlook-refresh-token'), 'tok-refresh-1', 'trimmed on the way in');
+  assert.equal(storage.getSecret('icor-for-life-planner-outlook-access-token'), 'tok-access-2');
   assert.equal(storage.getSecret('icor-for-life-planner-imap-password'), 'app-pass-3');
   assert.equal(storage.getSecret('icor-for-life-planner-calendar-cal-work'), GOOGLE);
   assert.equal(storage.getSecret('icor-for-life-planner-calendar-cal-2'), ICLOUD);
@@ -141,7 +142,7 @@ test('in data-json mode the migration touches nothing but the stale icsUrl', () 
   const r = T.migrateSecrets(s, vault);
   assert.deepEqual(r, { changed: true, moved: [] }, 'icsUrl is dropped in both modes');
   assert.equal('icsUrl' in s, false);
-  assert.equal(s.todoistToken, ' tok-todoist-1 ', 'the field is left exactly as it was');
+  assert.equal(s.outlookRefreshToken, ' tok-refresh-1 ', 'the field is left exactly as it was');
   assert.equal(s.calendars[0].url, GOOGLE);
   assert.equal(s.secretsInStore, undefined, 'the flag is never set without a store');
   assert.deepEqual(T.migrateSecrets(s, vault), { changed: false, moved: [] }, 'a second run is a no-op');
@@ -149,16 +150,16 @@ test('in data-json mode the migration touches nothing but the stale icsUrl', () 
 
 test('a store that refuses a write leaves that secret where it was', () => {
   const storage = new FakeSecretStorage();
-  storage.setSecret = (id) => { if (/clickup/.test(id)) throw new Error('store locked'); storage.m.set(id, 'x'); };
+  storage.setSecret = (id) => { if (/outlook-access/.test(id)) throw new Error('store locked'); storage.m.set(id, 'x'); };
   const vault = new T.SecretVault(storage);
   const s = loaded();
   const r = T.migrateSecrets(s, vault);
-  assert.equal(s.clickupToken, 'pk_clickup_2', 'not blanked: the store did not take it');
-  assert.equal(s.todoistToken, '', 'the others moved');
-  assert.ok(!r.moved.includes('clickupToken'));
+  assert.equal(s.outlookAccessToken, 'tok-access-2', 'not blanked: the store did not take it');
+  assert.equal(s.outlookRefreshToken, '', 'the others moved');
+  assert.ok(!r.moved.includes('outlookAccessToken'));
   // The same rule on the settings tab's write path.
-  assert.equal(T.writeSecret(s, vault, 'clickupToken', 'pk_new'), false);
-  assert.equal(s.clickupToken, 'pk_new', 'kept in data.json, the fallback the user had before');
+  assert.equal(T.writeSecret(s, vault, 'outlookAccessToken', 'pk_new'), false);
+  assert.equal(s.outlookAccessToken, 'pk_new', 'kept in data.json, the fallback the user had before');
 });
 
 test('withSecrets fills every field and every feed address; the copy is shallow and never the original', () => {
@@ -167,51 +168,50 @@ test('withSecrets fills every field and every feed address; the copy is shallow 
   T.migrateSecrets(s, vault);
   const r = T.withSecrets(s, vault);
   assert.notEqual(r, s);
-  assert.equal(r.todoistToken, 'tok-todoist-1');
-  assert.equal(r.clickupToken, 'pk_clickup_2');
+  assert.equal(r.outlookRefreshToken, 'tok-refresh-1');
+  assert.equal(r.outlookAccessToken, 'tok-access-2');
   assert.equal(r.imapPassword, 'app-pass-3');
   assert.equal(r.imapUser, 'a@b.c');
   assert.deepEqual(r.calendars.map((f) => [f.id, f.url]), [['cal-work', GOOGLE], ['cal-2', ICLOUD], ['cal-off', '']]);
   assert.equal(r._shadow, s._shadow, 'the shadow map is the live one');
-  assert.equal(s.todoistToken, '', 'the original stays blank');
+  assert.equal(s.outlookRefreshToken, '', 'the original stays blank');
   assert.equal(s.calendars[0].url, '', 'the original feed stays blank');
   // The pure consumers see a configured setup through the copy, not the original.
-  assert.equal(T.sourceConfigured(s, 'todoist'), false, 'the raw settings look unconfigured in store mode');
-  assert.equal(T.sourceConfigured(r, 'todoist'), true);
-  assert.equal(T.sourceConfigured(r, 'clickup'), true);
+  assert.equal(T.sourceConfigured(s, 'outlook'), false, 'the raw settings look unconfigured in store mode');
+  assert.equal(T.sourceConfigured(r, 'outlook'), true);
   assert.equal(T.sourceConfigured(r, 'email'), true);
   assert.equal(T.sourceConfigured(r, 'calendar'), true);
   assert.deepEqual(T.enabledCalendarFeeds(r).map((f) => f.id), ['cal-work', 'cal-2']);
-  assert.deepEqual(T.trayConnectionState(r).configured, ['todoist', 'clickup', 'email']);
+  assert.deepEqual(T.trayConnectionState(r).configured, ['email', 'outlook']);
   // A field that is still in data.json (data-json mode, or a value not yet moved) wins over the store.
-  const mixed = Object.assign({}, s, { todoistToken: 'fresh-paste' });
-  assert.equal(T.withSecrets(mixed, vault).todoistToken, 'fresh-paste');
+  const mixed = Object.assign({}, s, { outlookRefreshToken: 'fresh-paste' });
+  assert.equal(T.withSecrets(mixed, vault).outlookRefreshToken, 'fresh-paste');
   // Without a store the copy is the settings as they are.
   const plain = loaded();
   const p = T.withSecrets(plain, new T.SecretVault(null));
   assert.notEqual(p, plain);
-  assert.equal(p.todoistToken, ' tok-todoist-1 ');
+  assert.equal(p.outlookRefreshToken, ' tok-refresh-1 ');
   assert.equal(p.calendars, plain.calendars);
 });
 
 test('the field accessors read and write through the store; a cleared value is deleted', () => {
   const { storage, vault } = store();
-  const s = { todoistToken: '', secretsInStore: false };
-  assert.equal(T.readSecret(s, vault, 'todoistToken'), '');
-  assert.equal(T.writeSecret(s, vault, 'todoistToken', '  tok  '), true);
-  assert.equal(s.todoistToken, '', 'the field stays blank');
+  const s = { outlookRefreshToken: '', secretsInStore: false };
+  assert.equal(T.readSecret(s, vault, 'outlookRefreshToken'), '');
+  assert.equal(T.writeSecret(s, vault, 'outlookRefreshToken', '  tok  '), true);
+  assert.equal(s.outlookRefreshToken, '', 'the field stays blank');
   assert.equal(s.secretsInStore, true, 'the flag flips on the first store write');
-  assert.equal(storage.getSecret('icor-for-life-planner-todoist-token'), 'tok');
-  assert.equal(T.readSecret(s, vault, 'todoistToken'), 'tok');
-  assert.equal(T.writeSecret(s, vault, 'todoistToken', ''), true);
-  assert.equal(T.readSecret(s, vault, 'todoistToken'), '', 'cleared');
-  assert.equal(storage.getSecret('icor-for-life-planner-todoist-token'), '', 'cleared by writing the empty string (the API has no delete)');
+  assert.equal(storage.getSecret('icor-for-life-planner-outlook-refresh-token'), 'tok');
+  assert.equal(T.readSecret(s, vault, 'outlookRefreshToken'), 'tok');
+  assert.equal(T.writeSecret(s, vault, 'outlookRefreshToken', ''), true);
+  assert.equal(T.readSecret(s, vault, 'outlookRefreshToken'), '', 'cleared');
+  assert.equal(storage.getSecret('icor-for-life-planner-outlook-refresh-token'), '', 'cleared by writing the empty string (the API has no delete)');
   // data-json mode: the field is the store.
   const none = new T.SecretVault(null);
-  const d = { todoistToken: '' };
-  assert.equal(T.writeSecret(d, none, 'todoistToken', 'tok'), false);
-  assert.equal(d.todoistToken, 'tok');
-  assert.equal(T.readSecret(d, none, 'todoistToken'), 'tok');
+  const d = { outlookRefreshToken: '' };
+  assert.equal(T.writeSecret(d, none, 'outlookRefreshToken', 'tok'), false);
+  assert.equal(d.outlookRefreshToken, 'tok');
+  assert.equal(T.readSecret(d, none, 'outlookRefreshToken'), 'tok');
   assert.equal(d.secretsInStore, undefined);
 });
 
@@ -244,12 +244,12 @@ test('adoptSettings: what onload does with the bytes, in order, and whether it m
   const { storage, vault } = store();
   // A data.json from before 0.8.0: one icsUrl, no calendars. The calendar
   // migration runs first, then the address moves out and icsUrl is gone.
-  const old = T.adoptSettings({ icsUrl: GOOGLE, todoistToken: 'tok' }, vault);
+  const old = T.adoptSettings({ icsUrl: GOOGLE, outlookRefreshToken: 'tok' }, vault);
   assert.equal(old.changed, true);
-  assert.deepEqual(old.moved, ['todoistToken', 'calendar:cal-1']);
+  assert.deepEqual(old.moved, ['outlookRefreshToken', 'calendar:cal-1']);
   assert.deepEqual(old.settings.calendars.map((f) => [f.id, f.name, f.url]), [['cal-1', 'Google Calendar', '']]);
   assert.equal('icsUrl' in old.settings, false);
-  assert.equal(old.settings.todoistToken, '');
+  assert.equal(old.settings.outlookRefreshToken, '');
   assert.equal(old.settings.secretsInStore, true);
   assert.equal(old.settings.plannerFolder, T.DEFAULT_SETTINGS.plannerFolder, 'the defaults are laid under');
   assert.equal(storage.getSecret('icor-for-life-planner-calendar-cal-1'), GOOGLE);
@@ -358,7 +358,7 @@ test('source scan: no credential consumer is handed the raw settings', () => {
     /trayConnectionState\(this\.plugin\.settings/, /enabledCalendarFeeds\(this\.settings/, /calendarFeedFor\(plugin\.settings/,
   ]) assert.doesNotMatch(c, bad, `a credential consumer reads the raw settings: ${bad}`);
   // No class reads a secret field off the settings directly; the accessors do.
-  assert.doesNotMatch(c, /this\.(plugin\.)?settings\.(todoistToken|clickupToken|imapPassword|outlookRefreshToken|icsUrl)\b/, 'a secret field is read off the settings object outside the layer');
+  assert.doesNotMatch(c, /this\.(plugin\.)?settings\.(outlookRefreshToken|outlookAccessToken|imapPassword|outlookRefreshToken|icsUrl)\b/, 'a secret field is read off the settings object outside the layer');
   // The resolved view exists and the three sync paths use it.
   assert.match(c, /withSecrets\(\) \{ return withSecrets\(this\.settings, this\.secrets\); \}/);
   assert.match(c, /const s = this\.withSecrets\(\);[^\n]*\n\s*const runs = SYNCED_SOURCES\.map\(\(k\) => \[k, CONNECTORS\[k\]\.fetchOpen\(s\)\]\)/, 'syncNow resolves before the connectors start');
@@ -400,7 +400,7 @@ test('source scan: a feed address is read through feedUrl and nowhere else', () 
 
 test('the settings tab: the secret fields read and write through the layer, and the note is shown', () => {
   const c = code();
-  for (const field of ['todoistToken', 'clickupToken', 'imapPassword']) {
+  for (const field of ['imapPassword']) {
     assert.match(c, new RegExp(`readSecret\\(this\\.plugin\\.settings, secrets, '${field}'\\)`), `${field} read`);
     assert.match(c, new RegExp(`writeSecret\\(this\\.plugin\\.settings, secrets, '${field}', `), `${field} write`);
   }

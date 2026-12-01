@@ -6,6 +6,18 @@ Versions follow [Semantic Versioning](https://semver.org/).
 Releases before 0.12.0 carry their notes on the GitHub release itself
 (the commit subjects since the previous tag).
 
+## [Unreleased] - Ross's build
+
+### Removed
+- **Todoist and ClickUp.** Both connectors are gone from this build: their
+  settings (tokens, ClickUp workspace and subtasks), their sync and write-back
+  code, their tray sections and their folders under the planner room, which
+  are no longer created on load. Starred email (IMAP), Outlook, the calendars,
+  manual tasks, routines and habits are unchanged. The "Push edits to source"
+  switch went with them, since no remaining source takes field edits. A
+  leftover `todoistToken` or `clickupToken` in `data.json` or the env file is
+  simply ignored.
+
 ## [0.16.3] - 2026-11-17
 
 ### Fixed

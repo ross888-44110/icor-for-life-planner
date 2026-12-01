@@ -27,8 +27,9 @@ test('the default paths are exactly what earlier releases wrote', () => {
     const p = T.plannerPaths(settings);
     assert.equal(p.root, '02 Planner', JSON.stringify(settings));
     assert.equal(p.cache, '02 Planner/Calendar Events.md');
-    assert.equal(p.sourceFolder('todoist'), '02 Planner/Todoist');
-    assert.equal(p.sourceFolder('clickup'), '02 Planner/ClickUp');
+    assert.equal(p.sourceFolder('outlook'), '02 Planner/Outlook');
+    assert.equal(p.sourceFolder('todoist'), null, 'Todoist was removed: no folder');
+    assert.equal(p.sourceFolder('clickup'), null, 'ClickUp was removed: no folder');
     assert.equal(p.sourceFolder('email'), '02 Planner/Email');
     assert.equal(p.sourceFolder('manual'), '02 Planner/Manual');
     assert.equal(p.sourceFolder('calendar'), null, 'the calendar has no per-item folder');
@@ -37,7 +38,7 @@ test('the default paths are exactly what earlier releases wrote', () => {
   const custom = T.plannerPaths({ plannerFolder: ' /Planner/ ' });
   assert.equal(custom.root, 'Planner');
   assert.equal(custom.cache, 'Planner/Calendar Events.md');
-  assert.equal(custom.sourceFolder('todoist'), 'Planner/Todoist');
+  assert.equal(custom.sourceFolder('email'), 'Planner/Email');
 });
 
 test('a renamed room is adopted when it is the only candidate; two candidates ask; the configured one wins', () => {
